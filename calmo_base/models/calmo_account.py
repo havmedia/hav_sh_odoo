@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import logging
+import re
 import secrets
+from collections import Counter
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -111,9 +113,9 @@ class CalmoAccount(models.Model):
     team_plan = fields.Char(readonly=True, copy=False)
     panel_url = fields.Char(
         string="calmo.cloud Panel URL", tracking=True,
-        help="Address of the team in the calmo.cloud admin panel, e.g. https://calmo.cloud/admin/my-team, "
-             "as the browser shows it after signing in. Used for the \"Open on calmo.cloud\" links; "
-             "the API does not tell the team's address.",
+        help="Address of the team in the calmo.cloud admin panel, e.g. https://calmo.cloud/admin/my-team. "
+             "Used for the \"Open on calmo.cloud\" links. When empty, the synchronization fills it in from the "
+             "platform hostnames of the team's services.",
     )
     last_sync_at = fields.Datetime(string="Last Synchronization", readonly=True, copy=False)
     last_sync_error = fields.Text(string="Last Synchronization Error", readonly=True, copy=False)
@@ -711,7 +713,38 @@ class CalmoAccount(models.Model):
         self.env['calmo.server'].search([
             ('account_id', '=', self.id), ('partner_id', '=', False),
         ])._calmo_fill_partner()
+        self._calmo_fill_panel_url()
         return problems
+
+    def _calmo_fill_panel_url(self):
+        """Fill in an empty panel URL from the platform hostnames.
+
+        The API does not return the team's slug, which the panel's address
+        holds. The platform domain of a server is ``<server slug>.<team
+        slug>.<zone>`` and a service's platform hostname is ``<service
+        slug>.<platform domain>``, so the slug is the label after the server's
+        slug. The most frequent one wins, which leaves out a custom hostname
+        that happens to contain a server's slug.
+        """
+        self.ensure_one()
+        api_url = urlsplit(self.api_url or '')
+        if self.panel_url or api_url.scheme != 'https':
+            return
+        slugs = Counter()
+        services = self.env['calmo.service'].with_context(active_test=False).search([
+            ('account_id', '=', self.id), ('is_shared', '=', False), ('server_id.slug', '!=', False),
+        ])
+        for service in services:
+            marker = f'.{service.server_id.slug}.'
+            for hostname in service.hostname_ids.mapped('name'):
+                service_slug, found, domain = hostname.partition(marker)
+                if found and service_slug and '.' in domain:
+                    slugs[domain.split('.', 1)[0]] += 1
+        if not slugs:
+            return
+        slug = slugs.most_common(1)[0][0]
+        if re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug):
+            self.panel_url = f'https://{api_url.netloc}/admin/{slug}'
 
     def _sync_provisioning_templates(self):
         return self._calmo_sync_collection('calmo.provisioning.template')
