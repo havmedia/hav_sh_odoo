@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_template_view_form_calmo" model="ir.ui.view">
+        <field name="name">product.template.form.calmo</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <group name="extra_info" position="after">
+                <group name="calmo_hosting" string="Hosting" groups="calmo_base.group_calmo_user">
+                    <field name="calmo_hosting"/>
+                    <label for="calmo_provisioning_template_id"/>
+                    <div class="o_row">
+                        <field name="calmo_provisioning_template_id" options="{'no_create': True}"/>
+                        <button name="action_calmo_open_template_on_platform" type="object" string="Open on calmo.cloud"
+                                class="btn-link" icon="fa-external-link"
+                                invisible="not calmo_provisioning_template_id or not calmo_panel_url"/>
+                    </div>
+                    <field name="calmo_panel_url" invisible="1"/>
+                    <!-- ordering automatically spends money: managers only -->
+                    <field name="calmo_auto_order" invisible="not calmo_provisioning_template_id"
+                           groups="calmo_base.group_calmo_manager"/>
+                    <field name="calmo_auto_order" invisible="not calmo_provisioning_template_id" readonly="1"
+                           groups="!calmo_base.group_calmo_manager"/>
+                </group>
+            </group>
+        </field>
+    </record>
+</odoo>

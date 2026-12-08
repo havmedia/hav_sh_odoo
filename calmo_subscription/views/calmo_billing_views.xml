@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_calmo_server_unlinked" model="ir.actions.act_window">
+        <field name="name">Servers without Subscription</field>
+        <field name="res_model">calmo.server</field>
+        <field name="path">calmo-billing-unlinked-servers</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('billing_state', '=', 'unlinked')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Every server is paid for</p>
+            <p>Servers that are neither internal nor linked to a subscription line appear here. Link them on the server or with "Suggest Subscription".</p>
+        </field>
+    </record>
+
+    <record id="action_calmo_server_ended" model="ir.actions.act_window">
+        <field name="name">Servers with Ended Subscription</field>
+        <field name="res_model">calmo.server</field>
+        <field name="path">calmo-billing-ended-servers</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('billing_state', '=', 'ended')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No server outlives its subscription</p>
+            <p>Servers whose subscription is closed, cancelled or not confirmed appear here.</p>
+        </field>
+    </record>
+
+    <record id="action_calmo_unlinked_hosting_lines" model="ir.actions.act_window">
+        <field name="name">Hosting Lines without Server</field>
+        <field name="res_model">sale.order.line</field>
+        <field name="path">calmo-billing-unlinked-lines</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('calmo_unlinked_hosting', '=', True)]</field>
+        <field name="context">{'create': False}</field>
+        <field name="search_view_id" ref="sale.view_sales_order_line_filter"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Every hosting line has its server</p>
+            <p>Hosting products of running subscriptions that pay for no server appear here.</p>
+        </field>
+    </record>
+
+    <record id="action_calmo_unlinked_hosting_lines_view_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="sale_order_line_view_list_calmo_hosting"/>
+        <field name="act_window_id" ref="action_calmo_unlinked_hosting_lines"/>
+    </record>
+
+    <record id="action_calmo_unlinked_hosting_lines_view_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="sale.sale_order_line_view_form_readonly"/>
+        <field name="act_window_id" ref="action_calmo_unlinked_hosting_lines"/>
+    </record>
+
+    <menuitem id="menu_calmo_billing" name="Billing" parent="calmo_base.menu_calmo_root" sequence="50"/>
+    <menuitem id="menu_calmo_billing_unlinked_servers" parent="menu_calmo_billing" sequence="10"
+              action="action_calmo_server_unlinked"/>
+    <menuitem id="menu_calmo_billing_ended_servers" parent="menu_calmo_billing" sequence="20"
+              action="action_calmo_server_ended"/>
+    <menuitem id="menu_calmo_billing_unlinked_lines" parent="menu_calmo_billing" sequence="30"
+              action="action_calmo_unlinked_hosting_lines" groups="sales_team.group_sale_salesman"/>
+</odoo>

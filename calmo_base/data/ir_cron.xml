@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="ir_cron_calmo_sync_inventory" model="ir.cron">
+        <field name="name">Calmo: sync inventory</field>
+        <field name="model_id" ref="model_calmo_account"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_sync_inventory()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+    </record>
+
+    <record id="ir_cron_calmo_poll_provisionings" model="ir.cron">
+        <field name="name">Calmo: poll provisionings</field>
+        <field name="model_id" ref="model_calmo_account"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_poll_provisionings()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">2</field>
+        <field name="interval_type">minutes</field>
+    </record>
+
+    <!-- orders the drafts queued for an automatic order; also triggered when one is queued -->
+    <record id="ir_cron_calmo_order_provisionings" model="ir.cron">
+        <field name="name">Calmo: order queued servers</field>
+        <field name="model_id" ref="model_calmo_provisioning"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_order_queued()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+    </record>
+</odoo>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_calmo" model="ir.module.category">
+        <field name="name">Calmo Cloud</field>
+        <field name="description">Access to the servers and Odoo services hosted on calmo.cloud.</field>
+        <field name="sequence">60</field>
+    </record>
+
+    <record id="group_calmo_user" model="res.groups">
+        <field name="name">User</field>
+        <field name="category_id" ref="module_category_calmo"/>
+        <field name="implied_ids" eval="[Command.link(ref('base.group_user'))]"/>
+        <field name="comment">Reads the inventory.</field>
+    </record>
+
+    <record id="group_calmo_operator" model="res.groups">
+        <field name="name">Operator</field>
+        <field name="category_id" ref="module_category_calmo"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_calmo_user'))]"/>
+        <field name="comment">Starts, stops, restarts and backs up services, creates demo and test services and edits the links to customers.</field>
+    </record>
+
+    <record id="group_calmo_manager" model="res.groups">
+        <field name="name">Manager</field>
+        <field name="category_id" ref="module_category_calmo"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_calmo_operator'))]"/>
+        <field name="comment">Deletes services, orders servers and configures the accounts.</field>
+    </record>
+
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('calmo_base.group_calmo_manager'))]"/>
+    </record>
+
+    <data noupdate="1">
+        <record id="calmo_account_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Account: multi-company</field>
+            <field name="model_id" ref="model_calmo_account"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_project_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Project: multi-company</field>
+            <field name="model_id" ref="model_calmo_project"/>
+            <field name="domain_force">['|', ('account_id.company_id', '=', False), ('account_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_server_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Server: multi-company</field>
+            <field name="model_id" ref="model_calmo_server"/>
+            <field name="domain_force">['|', ('account_id.company_id', '=', False), ('account_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_service_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Service: multi-company</field>
+            <field name="model_id" ref="model_calmo_service"/>
+            <field name="domain_force">['|', ('account_id.company_id', '=', False), ('account_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_service_hostname_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Service Hostname: multi-company</field>
+            <field name="model_id" ref="model_calmo_service_hostname"/>
+            <field name="domain_force">['|', ('service_id.account_id.company_id', '=', False), ('service_id.account_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_provisioning_template_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Provisioning Template: multi-company</field>
+            <field name="model_id" ref="model_calmo_provisioning_template"/>
+            <field name="domain_force">['|', ('account_id.company_id', '=', False), ('account_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="calmo_provisioning_company_rule" model="ir.rule">
+            <field name="name">Calmo Cloud Provisioning: multi-company</field>
+            <field name="model_id" ref="model_calmo_provisioning"/>
+            <field name="domain_force">['|', ('account_id.company_id', '=', False), ('account_id.company_id', 'in', company_ids)]</field>
+        </record>
+    </data>
+</odoo>

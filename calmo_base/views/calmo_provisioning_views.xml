@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_provisioning_view_list" model="ir.ui.view">
+        <field name="name">calmo.provisioning.list</field>
+        <field name="model">calmo.provisioning</field>
+        <field name="arch" type="xml">
+            <list string="Provisionings" decoration-danger="state == 'failed'" decoration-muted="state == 'cancelled'">
+                <field name="customer_name"/>
+                <field name="partner_id" optional="show"/>
+                <field name="template_id"/>
+                <field name="server_id" optional="show"/>
+                <field name="service_id" optional="show"/>
+                <field name="platform_status" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'completed'"
+                       decoration-info="state == 'running'" decoration-danger="state == 'failed'"/>
+                <field name="auto_order" optional="hide"/>
+                <field name="ordered_by" optional="show"/>
+                <field name="ordered_at" optional="show"/>
+                <field name="completed_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="calmo_provisioning_view_form" model="ir.ui.view">
+        <field name="name">calmo.provisioning.form</field>
+        <field name="model">calmo.provisioning</field>
+        <field name="arch" type="xml">
+            <form string="Provisioning">
+                <header>
+                    <button name="action_order" type="object" string="Order Server" class="oe_highlight"
+                            groups="calmo_base.group_calmo_manager" invisible="state != 'draft'"
+                            confirm="This orders a paid server at the cloud provider and sets up an Odoo on it. The order cannot be undone from Odoo. Order now?"/>
+                    <button name="action_refresh" type="object" string="Refresh"
+                            groups="calmo_base.group_calmo_operator" invisible="not uuid"/>
+                    <button name="action_cancel" type="object" string="Cancel"
+                            groups="calmo_base.group_calmo_manager" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,running,completed"/>
+                </header>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not last_error">
+                    <field name="last_error" class="d-inline"/>
+                </div>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="customer_name"/>
+                        <h1><field name="customer_name" readonly="state != 'draft'" placeholder="e.g. ACME Inc."/></h1>
+                    </div>
+                    <group>
+                        <group name="order" string="Order">
+                            <field name="template_id" readonly="state != 'draft'" options="{'no_create': True}"/>
+                            <field name="partner_id"/>
+                            <field name="auto_order" readonly="1" invisible="not auto_order"/>
+                            <field name="asks_for_project" invisible="1"/>
+                            <field name="project_id" readonly="state != 'draft'" options="{'no_create': True}"
+                                   invisible="not asks_for_project or new_project_name"/>
+                            <field name="new_project_name" readonly="state != 'draft'"
+                                   invisible="not asks_for_project or project_id"/>
+                            <field name="account_id" invisible="1"/>
+                        </group>
+                        <group name="result" string="Result" invisible="state in ('draft', 'cancelled')">
+                            <field name="platform_status"/>
+                            <field name="server_id"/>
+                            <field name="service_id"/>
+                            <field name="started_at"/>
+                            <field name="completed_at"/>
+                            <field name="ordered_by"/>
+                            <field name="ordered_at"/>
+                            <field name="uuid"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="calmo_provisioning_view_search" model="ir.ui.view">
+        <field name="name">calmo.provisioning.search</field>
+        <field name="model">calmo.provisioning</field>
+        <field name="arch" type="xml">
+            <search string="Provisionings">
+                <field name="customer_name"/>
+                <field name="partner_id"/>
+                <field name="template_id"/>
+                <filter name="state_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                <filter name="queued" string="Queued for Automatic Order"
+                        domain="[('state', '=', 'draft'), ('auto_order', '=', True)]"/>
+                <filter name="state_running" string="Running" domain="[('state', '=', 'running')]"/>
+                <filter name="state_completed" string="Completed" domain="[('state', '=', 'completed')]"/>
+                <filter name="state_failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_by_template" string="Template" context="{'group_by': 'template_id'}"/>
+                    <filter name="group_by_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_calmo_provisioning" model="ir.actions.act_window">
+        <field name="name">Orders</field>
+        <field name="res_model">calmo.provisioning</field>
+        <field name="path">calmo-provisionings</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Order a server with an Odoo</p>
+            <p>A provisioning orders a new server from a template and sets up an Odoo on it. It is prepared as a draft; nothing is ordered before "Order Server" is confirmed, unless the draft is queued for an automatic order.</p>
+        </field>
+    </record>
+</odoo>

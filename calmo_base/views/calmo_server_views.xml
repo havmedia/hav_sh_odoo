@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_server_view_list" model="ir.ui.view">
+        <field name="name">calmo.server.list</field>
+        <field name="model">calmo.server</field>
+        <field name="arch" type="xml">
+            <list string="Servers" create="0" delete="0" decoration-muted="system_only"
+                  decoration-danger="not is_reachable">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="ip"/>
+                <field name="service_count" string="Services"/>
+                <field name="project_ids" widget="many2many_tags" optional="show"/>
+                <field name="is_reachable" optional="show"/>
+                <field name="is_ready_for_odoo" optional="show"/>
+                <field name="internal" optional="show"/>
+                <field name="system_only" optional="hide"/>
+                <field name="provision_status" optional="hide"/>
+                <field name="account_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="calmo_server_view_form" model="ir.ui.view">
+        <field name="name">calmo.server.form</field>
+        <field name="model">calmo.server</field>
+        <field name="arch" type="xml">
+            <form string="Server" create="0" delete="0">
+                <header>
+                    <button name="action_refresh" type="object" string="Refresh"
+                            groups="calmo_base.group_calmo_operator" invisible="not uuid"/>
+                    <button name="action_open_on_platform" type="object" string="Open on calmo.cloud" icon="fa-external-link"
+                            groups="calmo_base.group_calmo_user" invisible="not uuid or not account_panel_url"/>
+                    <field name="account_panel_url" invisible="1"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_services" type="object" class="oe_stat_button" icon="fa-cubes">
+                            <field name="service_count" widget="statinfo" string="Services"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Deleted" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group name="customer" string="Customer">
+                            <field name="partner_id"/>
+                            <field name="internal"/>
+                            <field name="project_ids" widget="many2many_tags"/>
+                        </group>
+                        <group string="Server">
+                            <field name="ip"/>
+                            <field name="port"/>
+                            <field name="ssh_user"/>
+                            <field name="slug"/>
+                            <field name="provision_status"/>
+                            <field name="system_only"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Status">
+                            <field name="is_reachable"/>
+                            <field name="is_compatible"/>
+                            <field name="is_docker_installed"/>
+                            <field name="is_ready_for_odoo"/>
+                        </group>
+                        <group string="Components">
+                            <field name="database_postgres"/>
+                            <field name="database_postgres_running"/>
+                            <field name="proxy_traefik"/>
+                            <field name="proxy_traefik_running"/>
+                            <field name="monitoring_telegraf"/>
+                            <field name="monitoring_telegraf_running"/>
+                        </group>
+                    </group>
+                    <group string="Platform">
+                        <group>
+                            <field name="account_id" options="{'no_open': True}" readonly="1"/>
+                            <field name="uuid"/>
+                        </group>
+                        <group>
+                            <field name="platform_created_at"/>
+                            <field name="platform_updated_at"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="No description" nolabel="1"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="calmo_server_view_search" model="ir.ui.view">
+        <field name="name">calmo.server.search</field>
+        <field name="model">calmo.server</field>
+        <field name="arch" type="xml">
+            <search string="Servers">
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('ip', 'ilike', self)]"/>
+                <field name="partner_id"/>
+                <filter name="without_partner" string="Without Customer" domain="[('partner_id', '=', False), ('internal', '=', False)]"/>
+                <filter name="internal" string="Internal" domain="[('internal', '=', True)]"/>
+                <separator/>
+                <filter name="unreachable" string="Unreachable" domain="[('is_reachable', '=', False)]"/>
+                <filter name="ready" string="Ready for Odoo" domain="[('is_ready_for_odoo', '=', True)]"/>
+                <separator/>
+                <filter name="inactive" string="Deleted" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_by_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_by_account" string="Account" context="{'group_by': 'account_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_calmo_server" model="ir.actions.act_window">
+        <field name="name">Servers</field>
+        <field name="res_model">calmo.server</field>
+        <field name="path">calmo-servers</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No server yet</p>
+            <p>Servers are mirrored from calmo.cloud. Order a new one from a provisioning template.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_project_view_list" model="ir.ui.view">
+        <field name="name">calmo.project.list</field>
+        <field name="model">calmo.project</field>
+        <field name="arch" type="xml">
+            <list string="Projects" create="0" delete="0">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="service_count" string="Services"/>
+                <field name="server_ids" widget="many2many_tags" optional="show"/>
+                <field name="account_id" optional="hide"/>
+                <field name="platform_created_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="calmo_project_view_form" model="ir.ui.view">
+        <field name="name">calmo.project.form</field>
+        <field name="model">calmo.project</field>
+        <field name="arch" type="xml">
+            <form string="Project" create="0" delete="0">
+                <header>
+                    <button name="action_open_on_platform" type="object" string="Open on calmo.cloud" icon="fa-external-link"
+                            groups="calmo_base.group_calmo_user" invisible="not uuid or not account_panel_url"/>
+                    <field name="account_panel_url" invisible="1"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_services" type="object" class="oe_stat_button" icon="fa-cubes">
+                            <field name="service_count" widget="statinfo" string="Services"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Deleted" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="server_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="account_id" options="{'no_open': True}" readonly="1"/>
+                            <field name="uuid"/>
+                            <field name="platform_created_at"/>
+                            <field name="platform_updated_at"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="calmo_project_view_search" model="ir.ui.view">
+        <field name="name">calmo.project.search</field>
+        <field name="model">calmo.project</field>
+        <field name="arch" type="xml">
+            <search string="Projects">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <filter name="without_partner" string="Without Customer" domain="[('partner_id', '=', False)]"/>
+                <separator/>
+                <filter name="inactive" string="Deleted" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_by_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_by_account" string="Account" context="{'group_by': 'account_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_calmo_project" model="ir.actions.act_window">
+        <field name="name">Projects</field>
+        <field name="res_model">calmo.project</field>
+        <field name="path">calmo-projects</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No project yet</p>
+            <p>Projects group the Odoo services of a customer. They are created on calmo.cloud and mirrored here; link each one to its customer.</p>
+        </field>
+    </record>
+</odoo>
