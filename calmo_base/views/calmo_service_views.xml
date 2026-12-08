@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_service_view_list" model="ir.ui.view">
+        <field name="name">calmo.service.list</field>
+        <field name="model">calmo.service</field>
+        <field name="arch" type="xml">
+            <list string="Services" decoration-muted="state in ('deleted', 'deletion_requested')"
+                  decoration-info="state == 'draft'">
+                <field name="name"/>
+                <field name="type" widget="badge" decoration-success="type == 'live'"
+                       decoration-info="type in ('test', 'demo')"/>
+                <field name="version"/>
+                <field name="partner_id" optional="show"/>
+                <field name="project_id" optional="show"/>
+                <field name="server_id" optional="show"/>
+                <field name="primary_hostname" optional="show"/>
+                <field name="is_running" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'"
+                       decoration-warning="state in ('requested', 'deletion_requested')"
+                       decoration-info="state == 'draft'"/>
+                <field name="last_backup_at" optional="hide"/>
+                <field name="platform_created_at" optional="hide"/>
+                <field name="account_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="calmo_service_view_form" model="ir.ui.view">
+        <field name="name">calmo.service.form</field>
+        <field name="model">calmo.service</field>
+        <field name="arch" type="xml">
+            <form string="Service">
+                <header>
+                    <!-- operators create demo and test services, managers also live ones -->
+                    <button name="action_create_on_platform" type="object" string="Create on Platform"
+                            class="oe_highlight" groups="calmo_base.group_calmo_operator"
+                            invisible="state != 'draft' or type not in ('demo', 'test')"/>
+                    <button name="action_create_on_platform" type="object" string="Create on Platform"
+                            class="oe_highlight" groups="calmo_base.group_calmo_manager"
+                            invisible="state != 'draft' or type != 'live'"/>
+                    <button name="action_open_url" type="object" string="Open" class="oe_highlight"
+                            invisible="not primary_hostname or state not in ('requested', 'active')"/>
+                    <button name="action_start" type="object" string="Start"
+                            groups="calmo_base.group_calmo_operator"
+                            invisible="state not in ('requested', 'active') or is_running"/>
+                    <button name="action_stop" type="object" string="Stop"
+                            groups="calmo_base.group_calmo_operator"
+                            invisible="state not in ('requested', 'active') or not is_running"
+                            confirm="Stop this service? It will be unreachable until it is started again."/>
+                    <button name="action_restart" type="object" string="Restart"
+                            groups="calmo_base.group_calmo_operator"
+                            invisible="state not in ('requested', 'active') or not is_running"
+                            confirm="Restart this service? It will be unreachable for a moment."/>
+                    <button name="action_backup" type="object" string="Back Up"
+                            groups="calmo_base.group_calmo_operator"
+                            invisible="state != 'active'"/>
+                    <button name="action_refresh" type="object" string="Refresh"
+                            groups="calmo_base.group_calmo_operator"
+                            invisible="not uuid"/>
+                    <button name="action_request_deletion" type="object" string="Delete on Platform"
+                            groups="calmo_base.group_calmo_manager"
+                            invisible="state not in ('requested', 'active')"/>
+                    <button name="action_open_on_platform" type="object" string="Open on calmo.cloud" icon="fa-external-link"
+                            groups="calmo_base.group_calmo_user" invisible="not uuid or not account_panel_url"/>
+                    <field name="account_panel_url" invisible="1"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,requested,active"/>
+                </header>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not last_error">
+                    <field name="last_error" class="d-inline"/>
+                </div>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
+                            invisible="active or state == 'deleted'"/>
+                    <widget name="web_ribbon" title="Deleted" bg_color="text-bg-danger"
+                            invisible="state != 'deleted'"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" readonly="state != 'draft'" placeholder="e.g. Demo ACME"/></h1>
+                    </div>
+                    <group>
+                        <group name="service" string="Service">
+                            <field name="type" readonly="state != 'draft'"/>
+                            <field name="version" readonly="state != 'draft'" placeholder="20.0"/>
+                            <field name="is_running" invisible="state == 'draft'"/>
+                            <field name="url" widget="url" invisible="not primary_hostname"/>
+                            <field name="admin_user" readonly="state != 'draft'" placeholder="admin"/>
+                            <field name="initial_modules" readonly="state != 'draft'" placeholder="crm,sale_management"/>
+                        </group>
+                        <group name="placement" string="Placement">
+                            <field name="account_id" readonly="state != 'draft'" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="server_id" readonly="state != 'draft'" options="{'no_create': True}"/>
+                            <field name="project_id" readonly="state != 'draft'" options="{'no_create': True}"
+                                   invisible="state == 'draft' and new_project_name"/>
+                            <field name="new_project_name" invisible="state != 'draft' or project_id"/>
+                            <field name="partner_id"/>
+                        </group>
+                    </group>
+                    <field name="description" readonly="state != 'draft'" placeholder="Description" nolabel="1"/>
+                    <notebook invisible="state == 'draft'">
+                        <page name="hostnames" string="Hostnames">
+                            <field name="hostname_ids">
+                                <list>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="platform" string="Platform">
+                            <group>
+                                <group>
+                                    <field name="uuid"/>
+                                    <field name="python_version"/>
+                                    <field name="odoo_image_tag"/>
+                                    <field name="modules_upgrade_due"/>
+                                    <field name="is_shared"/>
+                                    <field name="is_neutralized"/>
+                                    <field name="mail_catcher"/>
+                                </group>
+                                <group>
+                                    <field name="backup_frequency"/>
+                                    <field name="last_backup_at"/>
+                                    <field name="platform_created_at"/>
+                                    <field name="platform_updated_at"/>
+                                    <field name="platform_deleted_at" invisible="not platform_deleted_at"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="calmo_service_view_search" model="ir.ui.view">
+        <field name="name">calmo.service.search</field>
+        <field name="model">calmo.service</field>
+        <field name="arch" type="xml">
+            <search string="Services">
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('hostname_ids.name', 'ilike', self)]"/>
+                <field name="partner_id"/>
+                <field name="project_id"/>
+                <field name="server_id"/>
+                <field name="version"/>
+                <filter name="type_live" string="Live" domain="[('type', '=', 'live')]"/>
+                <filter name="type_test" string="Test" domain="[('type', '=', 'test')]"/>
+                <filter name="type_demo" string="Demo" domain="[('type', '=', 'demo')]"/>
+                <filter name="type_clone" string="Copies, Previews and Sandboxes"
+                        domain="[('type', 'in', ('copy', 'preview', 'sandbox'))]"/>
+                <separator/>
+                <filter name="state_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                <filter name="state_requested" string="Requested" domain="[('state', '=', 'requested')]"/>
+                <filter name="state_active" string="Active" domain="[('state', '=', 'active')]"/>
+                <filter name="state_deletion_requested" string="Deletion Requested"
+                        domain="[('state', '=', 'deletion_requested')]"/>
+                <filter name="state_deleted" string="Deleted"
+                        domain="[('state', '=', 'deleted'), ('active', 'in', (True, False))]"/>
+                <separator/>
+                <filter name="running" string="Running" domain="[('is_running', '=', True)]"/>
+                <filter name="stopped" string="Stopped" domain="[('is_running', '=', False), ('state', '=', 'active')]"/>
+                <separator/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_by_project" string="Project" context="{'group_by': 'project_id'}"/>
+                    <filter name="group_by_server" string="Server" context="{'group_by': 'server_id'}"/>
+                    <filter name="group_by_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_by_type" string="Type" context="{'group_by': 'type'}"/>
+                    <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_by_version" string="Odoo Version" context="{'group_by': 'version'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_calmo_service" model="ir.actions.act_window">
+        <field name="name">Services</field>
+        <field name="res_model">calmo.service</field>
+        <field name="path">calmo-services</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create an Odoo service</p>
+            <p>The Odoo services of calmo.cloud are mirrored here. A new service is prepared as a draft and then created on the platform.</p>
+        </field>
+    </record>
+</odoo>

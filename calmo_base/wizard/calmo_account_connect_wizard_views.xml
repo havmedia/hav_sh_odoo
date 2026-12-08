@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_account_connect_wizard_view_form" model="ir.ui.view">
+        <field name="name">calmo.account.connect.wizard.form</field>
+        <field name="model">calmo.account.connect.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Connect to calmo.cloud">
+                <field name="state" invisible="1"/>
+                <div invisible="state != 'pending'">
+                    <p>
+                        Open calmo.cloud, sign in as an owner or admin of the team, check that it shows this code,
+                        pick the team and what this Odoo may do, and click <strong>Approve</strong>.
+                    </p>
+                    <h1 class="text-center font-monospace my-4"><field name="user_code_display" class="d-inline"/></h1>
+                    <div class="text-center mb-3">
+                        <button name="action_open_verification" type="object" string="Open calmo.cloud"
+                                class="btn-primary" icon="fa-external-link"/>
+                    </div>
+                    <group>
+                        <field name="verification_uri" widget="url"/>
+                        <field name="expires_at"/>
+                        <field name="requested_scopes"
+                               help="Approve at least these scopes, or fewer for fewer features (see the module's README). Limits to projects, services or servers are optional."/>
+                    </group>
+                </div>
+                <div class="alert alert-info mb-0" role="status" invisible="not message">
+                    <field name="message" class="d-inline"/>
+                </div>
+                <footer>
+                    <button name="action_finish" type="object" string="I Have Approved, Finish" class="btn-primary"
+                            invisible="state != 'pending'"/>
+                    <button name="action_restart" type="object" string="Start Again" class="btn-primary"
+                            invisible="state == 'pending'"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

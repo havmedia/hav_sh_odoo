@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_service_view_list" model="ir.ui.view">
+        <field name="name">calmo.service.list.crm</field>
+        <field name="model">calmo.service</field>
+        <field name="inherit_id" ref="calmo_base.calmo_service_view_list"/>
+        <field name="arch" type="xml">
+            <field name="project_id" position="after">
+                <field name="lead_id" optional="hide" groups="sales_team.group_sale_salesman"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="calmo_service_view_form" model="ir.ui.view">
+        <field name="name">calmo.service.form.crm</field>
+        <field name="model">calmo.service</field>
+        <field name="inherit_id" ref="calmo_base.calmo_service_view_form"/>
+        <field name="arch" type="xml">
+            <group name="placement" position="inside">
+                <field name="lead_id" groups="sales_team.group_sale_salesman" options="{'no_create': True}"/>
+            </group>
+        </field>
+    </record>
+
+    <record id="calmo_service_view_search" model="ir.ui.view">
+        <field name="name">calmo.service.search.crm</field>
+        <field name="model">calmo.service</field>
+        <field name="inherit_id" ref="calmo_base.calmo_service_view_search"/>
+        <field name="arch" type="xml">
+            <field name="project_id" position="after">
+                <field name="lead_id" groups="sales_team.group_sale_salesman"/>
+            </field>
+            <filter name="inactive" position="before">
+                <filter name="with_lead" string="Linked to an Opportunity" domain="[('lead_id', '!=', False)]"
+                        groups="sales_team.group_sale_salesman"/>
+                <separator/>
+            </filter>
+        </field>
+    </record>
+</odoo>

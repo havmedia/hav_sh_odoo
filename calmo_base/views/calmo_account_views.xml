@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_account_view_list" model="ir.ui.view">
+        <field name="name">calmo.account.list</field>
+        <field name="model">calmo.account</field>
+        <field name="arch" type="xml">
+            <list string="Accounts">
+                <field name="name"/>
+                <field name="team_name"/>
+                <field name="team_plan" optional="show"/>
+                <field name="api_url" optional="show"/>
+                <field name="auth_method" optional="hide"/>
+                <field name="oauth_state" optional="show" invisible="auth_method != 'oauth'"
+                       decoration-success="oauth_state == 'connected'" decoration-danger="oauth_state == 'expired'"
+                       widget="badge"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="last_sync_at"/>
+                <field name="last_sync_error" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="calmo_account_view_form" model="ir.ui.view">
+        <field name="name">calmo.account.form</field>
+        <field name="model">calmo.account</field>
+        <field name="arch" type="xml">
+            <form string="Account">
+                <header>
+                    <button name="action_oauth_connect" type="object" string="Connect to calmo.cloud"
+                            class="oe_highlight" groups="base.group_system"
+                            invisible="auth_method == 'oauth' and oauth_state in ('connected', 'expired')"/>
+                    <button name="action_oauth_connect" type="object" string="Reconnect"
+                            class="oe_highlight" groups="base.group_system"
+                            invisible="auth_method != 'oauth' or oauth_state != 'expired'"/>
+                    <button name="action_test_connection" type="object" string="Test Connection"
+                            class="oe_highlight" groups="calmo_base.group_calmo_manager"
+                            invisible="auth_method == 'oauth' and oauth_state != 'connected'"/>
+                    <button name="action_sync_now" type="object" string="Synchronize Now"
+                            groups="calmo_base.group_calmo_operator"/>
+                    <button name="action_oauth_connect" type="object" string="Reconnect" groups="base.group_system"
+                            invisible="auth_method != 'oauth' or oauth_state != 'connected'"/>
+                    <button name="action_oauth_disconnect" type="object" string="Disconnect" groups="base.group_system"
+                            invisible="auth_method != 'oauth' or oauth_state == 'disconnected'"
+                            confirm="Odoo forgets the tokens and stops calling calmo.cloud. Continue?"/>
+                </header>
+                <div class="alert alert-warning mb-0" role="alert" invisible="auth_method != 'oauth' or oauth_state != 'expired'">
+                    The sign-in with calmo.cloud has expired or was revoked: nothing is synchronized or sent until an
+                    administrator clicks <strong>Reconnect</strong>.
+                </div>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not last_sync_error">
+                    The last synchronization failed: <field name="last_sync_error" class="d-inline"/>
+                </div>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. HAV Media on calmo.cloud"/></h1>
+                    </div>
+                    <group>
+                        <group string="Connection">
+                            <!-- they decide where the token is sent: administrators only -->
+                            <field name="api_url" groups="base.group_system"/>
+                            <field name="api_url" groups="!base.group_system" readonly="1"/>
+                            <field name="verify_tls" groups="base.group_system"/>
+                            <field name="verify_tls" groups="!base.group_system" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Team">
+                            <field name="team_name"/>
+                            <field name="team_plan"/>
+                            <field name="team_uuid"/>
+                            <field name="panel_url" widget="url" placeholder="e.g. https://calmo.cloud/admin/my-team"/>
+                            <field name="last_sync_at"/>
+                        </group>
+                    </group>
+                    <group string="Authentication">
+                        <group>
+                            <!-- decides which credentials are used: administrators only -->
+                            <field name="auth_method" widget="radio" groups="base.group_system"/>
+                            <field name="auth_method" groups="!base.group_system" readonly="1"/>
+                            <field name="api_token" password="True" groups="base.group_system"
+                                   invisible="auth_method != 'token'"/>
+                            <field name="oauth_state" invisible="auth_method != 'oauth'"/>
+                            <field name="oauth_connected_at" invisible="auth_method != 'oauth' or not oauth_connected_at"/>
+                            <field name="oauth_connected_scopes" invisible="auth_method != 'oauth' or not oauth_connected_scopes"/>
+                        </group>
+                        <group invisible="auth_method != 'oauth'">
+                            <field name="oauth_access_expires_at" groups="base.group_system"
+                                   invisible="not oauth_access_expires_at"/>
+                            <field name="oauth_refresh_expires_at" groups="base.group_system"
+                                   invisible="not oauth_refresh_expires_at"/>
+                            <field name="oauth_requested_scopes"/>
+                        </group>
+                    </group>
+                    <group string="Webhook" groups="base.group_system">
+                        <label for="webhook_url"/>
+                        <div class="o_row">
+                            <field name="webhook_url" widget="CopyClipboardChar"/>
+                            <button name="action_generate_webhook_key" type="object" string="New Webhook URL"
+                                    class="btn-link" icon="fa-refresh"
+                                    confirm="The current webhook URL stops working and must be replaced on the platform. Continue?"/>
+                        </div>
+                        <field name="webhook_secret" password="True"/>
+                    </group>
+                    <group string="Demo Defaults">
+                        <group>
+                            <field name="demo_server_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="demo_version"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="calmo_account_view_search" model="ir.ui.view">
+        <field name="name">calmo.account.search</field>
+        <field name="model">calmo.account</field>
+        <field name="arch" type="xml">
+            <search string="Accounts">
+                <field name="name"/>
+                <field name="team_name"/>
+                <filter name="sync_failed" string="Synchronization Failed" domain="[('last_sync_error', '!=', False)]"/>
+                <filter name="reconnect" string="Reconnection Needed"
+                        domain="[('auth_method', '=', 'oauth'), ('oauth_state', '=', 'expired')]"/>
+                <separator/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_calmo_account" model="ir.actions.act_window">
+        <field name="name">Accounts</field>
+        <field name="res_model">calmo.account</field>
+        <field name="path">calmo-accounts</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Connect a calmo.cloud team</p>
+            <p>An account connects a calmo.cloud team: an administrator signs in with calmo.cloud, or enters an API token. Its projects, servers and Odoo services are mirrored into Odoo.</p>
+        </field>
+    </record>
+</odoo>

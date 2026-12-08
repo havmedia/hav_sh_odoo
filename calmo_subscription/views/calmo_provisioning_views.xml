@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_provisioning_view_form" model="ir.ui.view">
+        <field name="name">calmo.provisioning.form.subscription</field>
+        <field name="model">calmo.provisioning</field>
+        <field name="inherit_id" ref="calmo_base.calmo_provisioning_view_form"/>
+        <field name="arch" type="xml">
+            <group name="order" position="inside">
+                <field name="sale_line_id" readonly="state != 'draft'" options="{'no_create': True}"
+                       groups="sales_team.group_sale_salesman"/>
+                <field name="sale_order_id" invisible="not sale_order_id" groups="sales_team.group_sale_salesman"/>
+            </group>
+        </field>
+    </record>
+
+    <record id="calmo_provisioning_view_list" model="ir.ui.view">
+        <field name="name">calmo.provisioning.list.subscription</field>
+        <field name="model">calmo.provisioning</field>
+        <field name="inherit_id" ref="calmo_base.calmo_provisioning_view_list"/>
+        <field name="arch" type="xml">
+            <field name="template_id" position="after">
+                <field name="sale_order_id" optional="show" groups="sales_team.group_sale_salesman"/>
+            </field>
+        </field>
+    </record>
+</odoo>

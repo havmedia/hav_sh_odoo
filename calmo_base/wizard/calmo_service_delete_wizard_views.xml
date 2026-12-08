@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_service_delete_wizard_view_form" model="ir.ui.view">
+        <field name="name">calmo.service.delete.wizard.form</field>
+        <field name="model">calmo.service.delete.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Delete Service">
+                <div class="alert alert-danger" role="alert">
+                    This deletes the service <strong><field name="service_name" class="d-inline"/></strong>
+                    with its database and files on the platform.
+                    <field name="service_url" widget="url" class="d-block" invisible="not service_url"/>
+                </div>
+                <group>
+                    <field name="service_id" invisible="1"/>
+                    <field name="confirmation" placeholder="Type the name of the service to confirm"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Delete on Platform" class="btn-danger"/>
+                    <button string="Discard" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

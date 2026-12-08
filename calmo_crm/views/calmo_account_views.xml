@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calmo_account_view_form" model="ir.ui.view">
+        <field name="name">calmo.account.form.crm</field>
+        <field name="model">calmo.account</field>
+        <field name="inherit_id" ref="calmo_base.calmo_account_view_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <field name="legacy_import_available" invisible="1"/>
+                <button name="action_import_legacy_links" type="object" string="Import links from legacy HAV.sh module"
+                        groups="calmo_base.group_calmo_manager" invisible="not legacy_import_available"
+                        confirm="Mirror every Odoo of the legacy HAV.sh module as a service of this account and copy its opportunity link?"/>
+            </header>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_calmo_root" name="Calmo Cloud" sequence="80"
+              groups="calmo_base.group_calmo_user"/>
+
+    <menuitem id="menu_calmo_service" name="Services" parent="menu_calmo_root" sequence="10"
+              action="action_calmo_service"/>
+    <menuitem id="menu_calmo_server" name="Servers" parent="menu_calmo_root" sequence="20"
+              action="action_calmo_server"/>
+    <menuitem id="menu_calmo_project" name="Projects" parent="menu_calmo_root" sequence="30"
+              action="action_calmo_project"/>
+
+    <menuitem id="menu_calmo_provisioning_root" name="Provisioning" parent="menu_calmo_root" sequence="40"/>
+    <menuitem id="menu_calmo_provisioning" name="Orders" parent="menu_calmo_provisioning_root" sequence="10"
+              action="action_calmo_provisioning"/>
+    <menuitem id="menu_calmo_provisioning_template" name="Templates" parent="menu_calmo_provisioning_root"
+              sequence="20" action="action_calmo_provisioning_template"/>
+
+    <menuitem id="menu_calmo_configuration" name="Configuration" parent="menu_calmo_root" sequence="100"
+              groups="calmo_base.group_calmo_manager"/>
+    <menuitem id="menu_calmo_account" name="Accounts" parent="menu_calmo_configuration" sequence="10"
+              action="action_calmo_account"/>
+</odoo>
