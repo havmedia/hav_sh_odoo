@@ -48,7 +48,7 @@ Server and Odoo version come from the account's demo defaults. Run as
 superuser, the call records a failure on the service and returns False
 instead of raising.
 """,
-    'version': '18.0.1.2.0',
+    'version': '18.0.1.2.1',
     'category': 'Services/Hosting',
     'author': 'HAV Media GmbH',
     'license': 'LGPL-3',

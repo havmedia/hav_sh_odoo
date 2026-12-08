@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <menuitem id="menu_calmo_root" name="Calmo Cloud" sequence="80"
+              web_icon="calmo_base,static/description/icon.png"
               groups="calmo_base.group_calmo_user"/>
 
     <menuitem id="menu_calmo_service" name="Services" parent="menu_calmo_root" sequence="10"
