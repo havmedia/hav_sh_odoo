@@ -23,8 +23,7 @@ They replace the earlier `hav_sh_base`, `hav_sh_crm` and `hav_sh_subscription` m
 3. **Connect to calmo.cloud** (see [Signing in with calmo.cloud](#signing-in-with-calmocloud)), or choose **Authentication: API Token** and enter a token of the team. Only Settings administrators sign in, see and change the token, the API URL, the authentication, TLS verification, the webhook secret and the webhook URL.
 4. **Synchronize Now** (Connect runs **Test Connection** by itself; with a token, click it first).
 5. Set **Demo Server** and **Demo Odoo Version** on the account; they are used for demo services created without them.
-6. Optional: set **calmo.cloud Panel URL** on the account (see below).
-7. Give users one of the groups below.
+6. Give users one of the groups below.
 
 ### Signing in with calmo.cloud
 
@@ -36,7 +35,7 @@ The recommended way, and the default for new accounts (**Authentication: Sign in
 
 **Pick the account's team.** Once an account mirrors a team (its **Team UUID** is set), a sign-in approved for another team is refused before anything is stored: the synchronization would otherwise treat the whole inventory of the account as gone and archive it. The account keeps its previous sign-in, and the dialog names both teams; revoke the application under Connected applications of the wrong team and start again. To mirror another team, create another account. **Reconnect** on an account whose sign-in needs a reconnection keeps showing **Reconnection Needed** until a new sign-in is approved.
 
-What to approve: calmo.cloud's approval page starts on **full access** and does not take over the scopes Odoo asks for, so choose them there. Odoo asks for, and needs, the following; leave out a feature's scope and only that feature fails (with calmo.cloud's 403 message). Limiting the application to projects, Odoo services or servers is optional, but a limit to projects or Odoo services stops Odoo from creating services and ordering servers, and a limit to servers stops it from ordering servers; records outside the limit are treated as gone (archived) by the synchronization. **Test Connection** works with any scope.
+What to approve: calmo.cloud's approval page starts on exactly the permissions Odoo asks for (below) and lists them; the approver can narrow them, and gets a warning before granting more. Odoo shows what was actually granted as **Granted Scopes**, read from calmo.cloud's token answer, which also reports a later narrowing under **Edit access** at the next renewal. Odoo asks for, and needs, the following; leave out a feature's scope and only that feature fails (with calmo.cloud's 403 message). Limiting the application to projects, Odoo services or servers is optional, but a limit to projects or Odoo services stops Odoo from creating services and ordering servers, and a limit to servers stops it from ordering servers; records outside the limit are treated as gone (archived) by the synchronization. **Test Connection** works with any scope.
 
 | Feature | Scope |
 |---|---|
@@ -66,7 +65,7 @@ The account shows the requested scopes, and after **Test Connection** the **Gran
 
 Templates, servers, services and projects have an **Open on calmo.cloud** button, and the product form has one next to its provisioning template. It opens the record's list in the calmo.cloud admin panel, searched by the record's name, in a new tab: the panel addresses records by a numeric id that the API does not expose.
 
-The links need the account's **calmo.cloud Panel URL**: the panel address of the team as the browser shows it after signing in, `https://calmo.cloud/admin/<team-slug>` (managers may set it; it must start with `https://`). The API does not return the team's slug (`GET /api/team` returns the team's uuid, name, plan and limits but no slug), so **Test Connection** cannot fill it in. Without it the buttons are hidden.
+The links use the account's **calmo.cloud Panel URL**, `https://calmo.cloud/admin/<team-slug>`. The first synchronization fills it in: the API does not return the team's slug, but every platform hostname contains it (`<service>.<server>.<team-slug>.<zone>`, e.g. `hav-portal.hav-portal.hav-media.hav.sh`), so Odoo takes the slug that follows the server's slug in the hostnames of the team's own services. A value entered by hand is never overwritten (managers may change it; it must start with `https://`). Without it the buttons are hidden.
 
 A link has the form `<panel URL>/<resource>?search=<name>`, with the resources `provisioning-templates`, `servers`, `service-odoos` and `projects` (Filament 5 list pages, whose search is bound to the `search` query parameter).
 

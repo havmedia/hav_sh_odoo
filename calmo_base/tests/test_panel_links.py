@@ -1,9 +1,10 @@
 from lxml import etree
 
+from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 
-from .common import CalmoCommon
+from .common import CalmoCommon, page
 
 PANEL_URL = 'https://calmo.cloud/admin/hav-media'
 
@@ -69,3 +70,45 @@ class TestCalmoPanelLinks(CalmoCommon):
             self.account.with_user(self.manager).action_test_connection()
         self.assertEqual(self.account.team_name, "HAV Media")
         self.assertFalse(self.account.panel_url)
+
+    def service_with_hostnames(self, uuid, server, *hostnames, **values):
+        return self.env['calmo.service'].create({
+            'account_id': self.account.id, 'uuid': uuid, 'name': uuid, 'type': 'live', 'state': 'active',
+            'server_id': server.id,
+            'hostname_ids': [Command.create({'name': name, 'sequence': index}) for index, name in enumerate(hostnames)],
+            **values,
+        })
+
+    def test_synchronization_fills_in_the_panel_url_from_the_platform_hostnames(self):
+        self.server.slug = 'co-fa'
+        portal = self.server.copy({'uuid': 'server-2', 'slug': 'hav-portal'})
+        self.service.hostname_ids = [Command.create({'name': 'acme.co-fa.hav-media.calmo.cloud'})]
+        self.service_with_hostnames('portal', portal, 'portal.hav.media', 'hav-portal.hav-portal.hav-media.hav.sh')
+        # a custom hostname that contains the slug of a server is outvoted
+        self.service_with_hostnames('shop', self.server, 'shop.co-fa.example.de')
+        self.account._calmo_fill_panel_url()
+        self.assertEqual(self.account.panel_url, 'https://calmo.test/admin/hav-media')
+
+    def test_panel_url_set_by_hand_is_kept(self):
+        self.server.slug = 'co-fa'
+        self.service.hostname_ids = [Command.create({'name': 'acme.co-fa.hav-media.calmo.cloud'})]
+        self.account.panel_url = 'https://calmo.cloud/admin/other-team'
+        self.account._calmo_fill_panel_url()
+        self.assertEqual(self.account.panel_url, 'https://calmo.cloud/admin/other-team')
+
+    def test_shared_services_and_custom_hostnames_tell_nothing(self):
+        self.server.slug = 'co-fa'
+        self.service.hostname_ids = [Command.create({'name': 'www.co-fa.de'})]
+        shared = self.service_with_hostnames('shared', self.server, 'x.co-fa.partner-team.calmo.cloud', is_shared=True)
+        self.account._calmo_fill_panel_url()
+        self.assertFalse(self.account.panel_url)
+        shared.is_shared = False
+        self.account._calmo_fill_panel_url()
+        self.assertEqual(self.account.panel_url, 'https://calmo.test/admin/partner-team')
+
+    def test_synchronization_of_services_fills_it_in(self):
+        self.server.slug = 'co-fa'
+        service = self.service_data(hostnames=['acme.example.com', 'acme.co-fa.hav-media.calmo.cloud'])
+        with self.mock_api({('GET', 'service-odoo'): page([service])}):
+            self.account._sync_services()
+        self.assertEqual(self.account.panel_url, 'https://calmo.test/admin/hav-media')
