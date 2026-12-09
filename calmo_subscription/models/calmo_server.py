@@ -23,7 +23,9 @@ class CalmoServer(models.Model):
     @api.depends('internal', 'system_only', 'sale_line_id', 'subscription_state')
     def _compute_billing_state(self):
         for server in self:
-            if server.internal or server.system_only:
+            # a server without Odoo (system_only) is not expected to be
+            # billed, but one linked to a subscription by hand is
+            if server.internal or (server.system_only and not server.sale_line_id):
                 server.billing_state = 'internal'
             elif not server.sale_line_id:
                 server.billing_state = 'unlinked'
