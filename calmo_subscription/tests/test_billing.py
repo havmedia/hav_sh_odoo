@@ -41,6 +41,23 @@ class TestCalmoBilling(CalmoSubscriptionCommon):
         })
         self.assertEqual(system.billing_state, 'internal')
 
+    def test_system_only_server_linked_by_hand_is_billed(self):
+        # e.g. a customer's server that runs no Odoo but is paid for
+        subscription = self.start_subscription([self.hosting_byo])
+        system = self.env['calmo.server'].create({
+            'account_id': self.account.id, 'uuid': 'server-system', 'name': "Web server", 'system_only': True,
+        })
+        self.assertEqual(system.billing_state, 'internal')
+        system.sale_line_id = self.line_of(subscription, self.hosting_byo)
+        self.assertEqual(system.billing_state, 'active')
+        subscription.set_close()
+        self.assertEqual(system.billing_state, 'ended')
+        system.sale_line_id = False
+        self.assertEqual(system.billing_state, 'internal')
+        # marked internal by hand wins over a link
+        system.write({'sale_line_id': self.line_of(subscription, self.hosting_byo).id, 'internal': True})
+        self.assertEqual(system.billing_state, 'internal')
+
     def test_link_to_a_quotation_counts_as_ended(self):
         quotation = self.create_subscription([self.hosting_byo])
         self.server.sale_line_id = self.line_of(quotation, self.hosting_byo)
