@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from odoo.tests import TransactionCase, new_test_user
@@ -85,6 +86,17 @@ class CalmoCommon(TransactionCase):
             'uuid': 'template-1',
             'name': "Small Server",
         })
+
+    @contextmanager
+    def developer_mode(self, debug=True):
+        """Renders views as the web client does for a session with (or without) ``?debug=1``.
+
+        Without a request, as in tests, the views leave out what needs developer mode
+        (``base.group_no_one``).
+        """
+        fake_request = SimpleNamespace(session=SimpleNamespace(debug='1' if debug else ''))
+        with patch('odoo.addons.base.models.ir_ui_view.request', fake_request):
+            yield
 
     @contextmanager
     def mock_api(self, routes=None):

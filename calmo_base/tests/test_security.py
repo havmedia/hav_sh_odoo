@@ -159,7 +159,9 @@ class TestCalmoSecurity(CalmoCommon):
 
     def test_connection_fields_are_read_only_for_managers(self):
         def editable(user):
-            arch = self.env['calmo.account'].with_user(user).get_views([(False, 'form')])['views']['form']['arch']
+            # the connection is technical: developer mode
+            with self.developer_mode():
+                arch = self.env['calmo.account'].with_user(user).get_views([(False, 'form')])['views']['form']['arch']
             nodes = etree.fromstring(arch).xpath('//field[@name="api_url" or @name="verify_tls"]')
             self.assertEqual(len(nodes), 2)
             return {node.get('name'): node.get('readonly') != '1' for node in nodes}

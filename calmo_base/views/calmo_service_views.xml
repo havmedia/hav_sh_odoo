@@ -19,7 +19,7 @@
                        decoration-warning="state in ('requested', 'deletion_requested')"
                        decoration-info="state == 'draft'"/>
                 <field name="last_backup_at" optional="hide"/>
-                <field name="platform_created_at" optional="hide"/>
+                <field name="platform_created_at" optional="hide" groups="base.group_no_one"/>
                 <field name="account_id" optional="hide"/>
             </list>
         </field>
@@ -108,18 +108,19 @@
                         </page>
                         <page name="platform" string="Platform">
                             <group>
-                                <group>
+                                <group name="backup">
+                                    <field name="backup_frequency"/>
+                                    <field name="last_backup_at"/>
+                                    <field name="is_shared"/>
+                                </group>
+                                <!-- raw platform values: developer mode -->
+                                <group name="technical" groups="base.group_no_one">
                                     <field name="uuid"/>
                                     <field name="python_version"/>
                                     <field name="odoo_image_tag"/>
                                     <field name="modules_upgrade_due"/>
-                                    <field name="is_shared"/>
                                     <field name="is_neutralized"/>
                                     <field name="mail_catcher"/>
-                                </group>
-                                <group>
-                                    <field name="backup_frequency"/>
-                                    <field name="last_backup_at"/>
                                     <field name="platform_created_at"/>
                                     <field name="platform_updated_at"/>
                                     <field name="platform_deleted_at" invisible="not platform_deleted_at"/>
