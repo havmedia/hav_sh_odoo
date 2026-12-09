@@ -66,7 +66,14 @@ VISIBLE = {
 }
 
 # Administrators only, and in developer mode only.
-ADMIN_TECHNICAL = {'webhook_url', 'webhook_secret', 'oauth_access_expires_at', 'oauth_refresh_expires_at'}
+ADMIN_TECHNICAL = {
+    'webhook_ids', 'webhook_url', 'webhook_secret', 'instant_updates_checked_at', 'oauth_access_expires_at',
+    'oauth_refresh_expires_at',
+}
+
+# The instant updates: their status for managers, the buttons for administrators, both without developer mode.
+INSTANT_UPDATES_FIELDS = {'instant_updates', 'instant_updates_note', 'instant_updates_ping'}
+INSTANT_UPDATES_BUTTONS = {'action_register_webhooks', 'action_ping_webhooks', 'action_unregister_webhooks'}
 
 MODIFIERS = ('invisible', 'readonly', 'required', 'column_invisible')
 
@@ -151,6 +158,20 @@ class TestCalmoDeveloperMode(CalmoCommon):
                     self.assertEqual(len(api_url), 1 if debug else 0)
                     if api_url:
                         self.assertEqual(api_url[0].get('readonly'), None if user == self.admin else '1')
+
+    def test_instant_updates_for_managers_and_their_buttons_for_administrators(self):
+        for user in self.users:
+            for debug in (False, True):
+                with self.subTest(user=user.login, debug=debug):
+                    arch = self.render('calmo.account', 'form', user, debug)
+                    shown = self.shown(arch)
+                    if user in (self.manager, self.admin):
+                        self.assertFalse(INSTANT_UPDATES_FIELDS - shown)
+                    else:
+                        self.assertFalse(INSTANT_UPDATES_FIELDS & shown)
+                    buttons = {node.get('name') for node in arch.xpath('//button')}
+                    self.assertEqual(buttons & INSTANT_UPDATES_BUTTONS,
+                                     INSTANT_UPDATES_BUTTONS if user == self.admin else set())
 
     def test_authentication_method_is_chosen_in_developer_mode(self):
         def method_nodes(user, debug):

@@ -13,16 +13,16 @@ They replace the earlier `hav_sh_base`, `hav_sh_crm` and `hav_sh_subscription` m
 ## How it works
 
 - **The platform is the source of truth.** A scheduled action reads the whole inventory every 15 minutes. Records that disappear from the platform are archived (services are marked deleted).
-- **Webhooks are only a hint.** A valid webhook call triggers the synchronization early; its payload is never applied, so replayed or reordered deliveries cannot change data.
-- **The forms show what running the hosting business needs.** Technical details are in developer mode (`?debug=1`): uuids and raw platform values, the SSH and component details of servers, and the account's connection (API URL, TLS verification, panel URL, authentication method), sign-in expiry dates, requested scopes and webhook.
+- **Webhooks are only a hint.** Connect registers two webhooks on calmo.cloud by itself (see [Instant updates](#instant-updates-webhooks)). A valid webhook call triggers the synchronization early; its payload is never applied, so replayed or reordered deliveries cannot change data.
+- **The forms show what running the hosting business needs.** Technical details are in developer mode (`?debug=1`): uuids and raw platform values, the SSH and component details of servers, and the account's connection (API URL, TLS verification, team slug, panel URL, authentication method), sign-in expiry dates, requested scopes and webhooks.
 - **Nothing costs money without a person's decision.** Server orders are prepared as drafts and ordered by a manager with a confirmation, unless a manager marked the product "Order automatically" (see below): then the confirmation of the subscription is that decision. A server order whose outcome is unknown (timeout) is marked failed and cannot be ordered again from the same record.
 
 ## Setup
 
 1. Install `calmo_base` (and `calmo_crm` / `calmo_subscription` as needed).
 2. **Calmo Cloud → Configuration → Accounts → New**: name; save. The API URL (default `https://calmo.cloud`) is changed in developer mode.
-3. **Connect to calmo.cloud** (see [Signing in with calmo.cloud](#signing-in-with-calmocloud)), or, in developer mode, choose **Authentication: API Token** and enter a token of the team. Only Settings administrators sign in, see and change the token, the API URL, the authentication, TLS verification, the webhook secret and the webhook URL.
-4. **Synchronize Now** (Connect runs **Test Connection** by itself; with a token, click it first).
+3. **Connect to calmo.cloud** (see [Signing in with calmo.cloud](#signing-in-with-calmocloud)), or, in developer mode, choose **Authentication: API Token** and enter a token of the team. Only Settings administrators sign in, see and change the token, the API URL, the authentication, TLS verification, the webhooks, their secrets and the webhook URL.
+4. **Synchronize Now** (Connect runs **Test Connection** by itself, which also registers the webhooks; with a token, click it first).
 5. Set **Demo Server** and **Demo Odoo Version** on the account; they are used for demo services created without them.
 6. Give users one of the groups below.
 
@@ -45,6 +45,7 @@ What to approve: calmo.cloud's approval page starts on exactly the permissions O
 | Start, stop, restart | `services:operate` |
 | Back up | `backups:create` |
 | Order servers | `servers:write` |
+| Instant updates (webhooks) | `webhooks:write`, with `services:read` and `servers:read` |
 
 After **Test Connection** the account shows the **Granted Scopes** as calmo.cloud reports them for the token (`GET /api/team`), and in developer mode the requested scopes.
 
@@ -56,7 +57,7 @@ After **Test Connection** the account shows the **Granted Scopes** as calmo.clou
 
 **When the sign-in stops working** (application revoked on calmo.cloud, refresh token unused for 90 days or lost): the renewal answers `invalid_grant`, or a freshly issued token is refused (unless another worker renewed it meanwhile: that call fails with "try again" and the sign-in stays). The account then shows **Reconnection Needed** with a banner, the administrators get one notification on the account, every call fails with "click Reconnect", and the synchronization records that as its last error until an administrator clicks **Reconnect**. A renewal that fails otherwise (calmo.cloud unreachable, rate limit) changes nothing and is tried again with the next call. If calmo.cloud renewed but its answer was lost, the old refresh token is revoked all the same and a reconnection is needed.
 
-**Disconnect** forgets the tokens in Odoo. calmo.cloud offers no endpoint to revoke an application, so revoke it under Connected applications as well (the notification links to the API Tokens page when the panel URL is set). Changing the API URL also forgets the sign-in.
+**Disconnect** deletes the webhooks Odoo registered on calmo.cloud (see [Instant updates](#instant-updates-webhooks)), then forgets the tokens in Odoo. calmo.cloud offers no endpoint to revoke an application, so revoke it under Connected applications as well (the notification links to the API Tokens page when the panel URL is set). Changing the API URL also forgets the sign-in.
 
 ### API token (alternative)
 
@@ -66,21 +67,31 @@ After **Test Connection** the account shows the **Granted Scopes** as calmo.clou
 
 Templates, servers, services and projects have an **Open on calmo.cloud** button, and the product form has one next to its provisioning template. It opens the record's list in the calmo.cloud admin panel, searched by the record's name, in a new tab: the panel addresses records by a numeric id that the API does not expose.
 
-The links use the account's **calmo.cloud Panel URL**, `https://calmo.cloud/admin/<team-slug>`. The first synchronization fills it in: the API does not return the team's slug, but every platform hostname contains it (`<service>.<server>.<team-slug>.<zone>`, e.g. `hav-portal.hav-portal.hav-media.hav.sh`), so Odoo takes the slug that follows the server's slug in the hostnames of the team's own services. A value entered by hand is never overwritten (managers may change it in developer mode; it must start with `https://`). Without it the buttons are hidden.
+The links use the account's **calmo.cloud Panel URL**, e.g. `https://calmo.cloud/admin/<team-slug>`. calmo.cloud returns it with the team's `slug` in `GET /api/team`, built by the panel itself; **Test Connection** and every synchronization read it and store it (an `https://` address only), replacing a value entered by hand. They are display values: the team is recognized by its uuid, and the values of another team's token are not taken over. A platform that does not return `panel_url` yet leaves the stored value; an empty one is then filled in from the platform hostnames, which contain the slug (`<service>.<server>.<team-slug>.<zone>`, e.g. `hav-portal.hav-portal.hav-media.hav.sh`): Odoo takes the slug that follows the server's slug in the hostnames of the team's own services. Managers may change it in developer mode (it must start with `https://`). Without it the buttons are hidden.
 
 A link has the form `<panel URL>/<resource>?search=<name>`, with the resources `provisioning-templates`, `servers`, `service-odoos` and `projects` (Filament 5 list pages, whose search is bound to the `search` query parameter).
 
-### Webhook (optional, for faster updates)
+### Instant updates (webhooks)
 
-On calmo.cloud under **Developer → Webhook**, create two webhooks, one for the model **Server** and one for **Odoo service**:
+Without webhooks, a change on calmo.cloud reaches Odoo with the synchronization every 15 minutes. With them, every change of a server or an Odoo service triggers the synchronization at once.
 
-- URL: the account's **Webhook URL** (`<web.base.url>/calmo/webhook/<key>`), shown on the account form to administrators in developer mode.
-- Events: created, updated, deleted. Method: POST. Any data option. Verify SSL on.
-- Secret: the same secret on both webhooks, entered as the account's **Webhook Secret**. The signature is checked as hex HMAC-SHA256 of the raw body in the `Signature` header.
+**Connect registers the webhooks itself.** After a successful **Connect** or **Test Connection**, Odoo registers two webhooks on calmo.cloud (`POST /api/webhooks`), one for the source `ServiceOdoo` and one for `Server`, named `Odoo <host>`, with the events `created`, `updated` and `deleted` (a restore announces an update too) and the data option `summary` (the record's id and timestamps: Odoo never applies the payload). calmo.cloud generates each webhook's secret (`whsec_…`) and returns it once; Odoo keeps it in `calmo.account.webhook`, which only administrators can read. It does so when:
 
-"New Webhook URL" on the account replaces the key; the old URL then stops working.
+- the access includes **Manage webhooks** (`webhooks:write`), which Odoo requests; creating a webhook also needs the read scope of its source (`services:read`, `servers:read`). An access approved before Odoo asked for it lacks it: **Reconnect** and approve it;
+- the access is not limited to projects, Odoo services or servers: calmo.cloud refuses webhooks to such an access, since a webhook hears about the whole team;
+- this Odoo's address (`web.base.url`) is a public `https://` address on port 443, 8443 or 1024–65535: calmo.cloud sends to nothing else, and checks the URL on every delivery.
 
-The webhook needs no hardening for the sign-in: its URL key and HMAC signature only decide whether a synchronization is triggered early, its payload is never applied, and the synchronization reads the platform with the account's own credentials, so a forged or replayed call can at most cause an extra synchronization.
+Registering is idempotent. A registered webhook that still exists is kept, and moved to the current URL when that changed; one deleted in the panel is registered again. A webhook of the team with the same URL and source (set up by hand, or registered by a transaction that was rolled back) is taken over: its secret is unknown, so it is rotated with a grace period of 24 hours, during which calmo.cloud also signs with the old secret for whoever still checks it, while Odoo checks the new one at once. A webhook with another URL is never taken over. Two registrations of an account at once cannot create webhooks twice: the account is locked, and a registration that started before another one committed is run again by Odoo and finds its webhooks.
+
+**Webhooks are optional.** A missing scope, a limited access, a private address or a refusal of calmo.cloud never stops Connect or the synchronization: the account shows the reason under **Instant Updates** ("Instant updates are off: …"), and Test Connection shows a failed registration in its notification.
+
+**Status, test, removal.** Managers see **Instant Updates** on the account: **On**, **Partly On** (one of the two failed, the reason is shown), **Set Up by Hand** (webhooks created in the panel, see below) or **Off**, and the result of the last test. Administrators also have **Register Webhooks**, **Send Test Event** (`POST /api/webhooks/{uuid}/ping`; calmo.cloud sends a test event while Odoo waits, so this Odoo needs a second worker free to receive it; at most 5 a minute per webhook) and **Unregister**. In developer mode administrators see the registered webhooks (uuid, URL, last test). Odoo deletes its webhooks on calmo.cloud on **Unregister** and **Disconnect**, when the API URL changes (on the platform at the old address) and when the account is archived or deleted. Only a user who may make the change is let through to calmo.cloud, and the webhooks are deleted there only once the change is made in Odoo: an archiving, change of the API URL or deletion that fails (e.g. deleting an account that still has synchronized records) deletes nothing. That is best effort: a webhook that could not be deleted is named on the account (delete it in the panel under **Developer → Webhooks**), or, when the account was deleted, in a notification to the user who deleted it and in the server log; the action goes on. **New Webhook URL** moves the registered webhooks to the new URL (`PATCH`), rather than deleting and creating them.
+
+**Verification.** `/calmo/webhook/<key>` accepts a delivery when its Standard Webhooks headers verify against the secret of one of the account's registered webhooks: `webhook-signature` lists `v1,<base64 HMAC-SHA256 of "{webhook-id}.{webhook-timestamp}.{raw body}">` entries (two during a rotation's grace period, any may match, compared in constant time), the key is the base64-decoded part after `whsec_`, and `webhook-timestamp` must be within 5 minutes. A missing or malformed header, a stale timestamp or a changed body is refused with 403; an unknown key or an archived account gets 404, a body over 1 MB 413. Event ids are not remembered: a replay within the 5 minutes can at most trigger one more synchronization, and the payload is never applied.
+
+**Set up by hand (fallback).** Webhooks created in the panel (**Developer → Webhooks**), e.g. for an Odoo whose access may not manage webhooks, still work: URL the account's **Webhook URL** (`<web.base.url>/calmo/webhook/<key>`), sources Server and Odoo service, events created, updated and deleted, and their secret entered as the account's **Webhook Secret** (developer mode, administrators). Those deliveries are verified with the legacy `Signature` header, the hex HMAC-SHA256 of the raw body keyed with the secret as it is (`whsec_` included), as before. "New Webhook URL" replaces the key; such webhooks must then be changed in the panel.
+
+The webhooks need no hardening for the sign-in: their URL key and signature only decide whether a synchronization is triggered early, their payload is never applied, and the synchronization reads the platform with the account's own credentials, so a forged or replayed call can at most cause an extra synchronization.
 
 ### Scheduled actions
 
@@ -96,13 +107,15 @@ The webhook needs no hardening for the sign-in: its URL key and HMAC signature o
 |---|---|
 | User | Read the inventory. |
 | Operator | Start, stop, restart, back up, refresh, synchronize; create demo and test services; edit customer links; suggest subscriptions. |
-| Manager | Create live services, delete services (by typing the name), order and cancel server orders, configure accounts and their panel URL, mark products "Order automatically", import legacy links. Sees whether an account is connected, since when and with which scopes, but no secret. |
+| Manager | Create live services, delete services (by typing the name), order and cancel server orders, configure accounts and their panel URL, mark products "Order automatically", import legacy links. Sees whether an account is connected, since when and with which scopes, and whether its instant updates are on, but no secret. |
 
-Settings administrators are managers; only they connect, reconnect and disconnect accounts. Portal and public users have no access. Multi-company record rules apply to every model.
+Settings administrators are managers; only they connect, reconnect and disconnect accounts and register, test and unregister webhooks. Portal and public users have no access. Multi-company record rules apply to every model.
 
 ### Copies of the database
 
-`calmo_base` ships `data/neutralize.sql`: a neutralized copy has its accounts deactivated and token, secret and webhook key removed, its sign-ins disconnected with their tokens and client id removed, and the sign-ins being approved (device codes) deleted, so it can never act on the production platform nor change the production's connected application.
+`calmo_base` ships `data/neutralize.sql`: a neutralized copy has its accounts deactivated and token, secret and webhook key removed, the uuids and secrets of the webhooks the production registered blanked, its sign-ins disconnected with their tokens and client id removed, and the sign-ins being approved (device codes) deleted, so it can never act on the production platform, delete, move or rotate the production's webhooks, nor change the production's connected application.
+
+A copy that someone connects gets a new webhook URL and registers webhooks of its own (it never takes over the production's, whose URL differs). Those stay on calmo.cloud after the copy is deleted, unless they were removed first: **Disconnect** (or **Unregister**, or archiving the account) removes them; otherwise delete them in the panel under **Developer → Webhooks**. calmo.cloud allows 50 webhooks per team.
 
 ## Ordering servers automatically
 
@@ -158,7 +171,7 @@ else:
 
 ## Tests
 
-Every module has `TransactionCase` tests with all HTTP mocked at `CalmoClient._request` and `CalmoOAuthClient._request`. The renewal's own transaction is a `TestCursor` there (the registry's test mode, as in Odoo's own tests), whose commit only releases a savepoint. `calmo_base/tests/test_oauth_transactions.py` checks the rollback and concurrency safety with real transactions and two threads instead: it commits a test account and deletes it afterwards. `calmo_subscription` needs Odoo Enterprise.
+Every module has `TransactionCase` tests with all HTTP mocked at `CalmoClient._request` and `CalmoOAuthClient._request`. The renewal's own transaction is a `TestCursor` there (the registry's test mode, as in Odoo's own tests), whose commit only releases a savepoint. `calmo_base/tests/test_oauth_transactions.py` checks the rollback and concurrency safety with real transactions and two threads instead, and `test_webhook_transactions.py` two registrations of webhooks at once: they commit a test account and delete it afterwards. `calmo_subscription` needs Odoo Enterprise.
 
 ```
 odoo-bin -d <db> -i calmo_base,calmo_crm,calmo_subscription --test-enable --test-tags /calmo_base,/calmo_crm,/calmo_subscription --stop-after-init

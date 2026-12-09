@@ -10,3 +10,5 @@ from . import test_service
 from . import test_sync
 from . import test_views
 from . import test_webhook
+from . import test_webhook_registration
+from . import test_webhook_transactions

@@ -18,3 +18,4 @@ access_calmo_provisioning_manager,calmo.provisioning.manager,model_calmo_provisi
 access_calmo_service_delete_wizard_manager,calmo.service.delete.wizard.manager,model_calmo_service_delete_wizard,group_calmo_manager,1,1,1,1
 access_calmo_account_oauth_system,calmo.account.oauth.system,model_calmo_account_oauth,base.group_system,1,1,1,1
 access_calmo_account_connect_wizard_system,calmo.account.connect.wizard.system,model_calmo_account_connect_wizard,base.group_system,1,1,1,1
+access_calmo_account_webhook_system,calmo.account.webhook.system,model_calmo_account_webhook,base.group_system,1,1,1,1

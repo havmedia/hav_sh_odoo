@@ -64,12 +64,68 @@ class TestCalmoPanelLinks(CalmoCommon):
         with self.assertRaises(AccessError):
             self.account.with_user(self.operator).panel_url = 'https://calmo.cloud/admin/other'
 
-    def test_connection_test_leaves_the_panel_url_alone(self):
-        # the API does not tell the team's address in the panel
-        with self.mock_api({('GET', 'team'): {'data': {'uuid': 'team-1', 'name': "HAV Media", 'plan': 'business'}}}):
+    @staticmethod
+    def team(**values):
+        return {'data': {'uuid': 'team-1', 'name': "HAV Media", 'plan': 'business', **values}}
+
+    def test_connection_test_takes_the_panel_url_from_the_api(self):
+        # the API's value wins, also over one entered by hand
+        self.account.panel_url = 'https://calmo.cloud/admin/typed-by-hand'
+        with self.mock_api({('GET', 'team'): self.team(slug='hav-media', panel_url=PANEL_URL)}):
+            self.account.with_user(self.manager).action_test_connection()
+        self.assertRecordValues(self.account, [{
+            'team_uuid': 'team-1', 'team_name': "HAV Media", 'team_slug': 'hav-media', 'panel_url': PANEL_URL,
+        }])
+
+    def test_older_platform_leaves_the_panel_url_alone(self):
+        # a platform that does not return the panel URL leaves the one entered by hand
+        self.account.panel_url = 'https://calmo.cloud/admin/typed-by-hand'
+        with self.mock_api({('GET', 'team'): self.team()}):
             self.account.with_user(self.manager).action_test_connection()
         self.assertEqual(self.account.team_name, "HAV Media")
-        self.assertFalse(self.account.panel_url)
+        self.assertEqual(self.account.panel_url, 'https://calmo.cloud/admin/typed-by-hand')
+        self.assertFalse(self.account.team_slug)
+
+    def test_unusable_panel_url_is_ignored(self):
+        self.account.panel_url = PANEL_URL
+        for url in ('http://calmo.cloud/admin/hav-media', 'javascript:alert(1)', '/admin/hav-media', 42):
+            with self.subTest(url=url), self.mock_api({('GET', 'team'): self.team(panel_url=url)}):
+                self.account.with_user(self.manager).action_test_connection()
+                self.assertEqual(self.account.panel_url, PANEL_URL)
+
+    def inventory(self, service):
+        return {
+            ('GET', 'projects'): page([self.project_data()]),
+            ('GET', 'servers'): page([self.server_data(slug='co-fa')]),
+            ('GET', 'service-odoo'): page([service]),
+            ('GET', 'provisioning-templates'): page([self.template_data()]),
+        }
+
+    def test_every_synchronization_refreshes_the_panel_url(self):
+        self.account.team_uuid = 'team-1'
+        service = self.service_data(hostnames=['acme.co-fa.guessed-slug.calmo.cloud'])
+        routes = {
+            **self.inventory(service),
+            ('GET', 'team'): self.team(name="HAV Media GmbH", slug='hav-media', panel_url=PANEL_URL),
+        }
+        with self.mock_api(routes) as api:
+            self.account.action_sync_now()
+        self.assertEqual(api.calls[0][:2], ('GET', 'team'))
+        # the hostnames are not guessed from when the API tells
+        self.assertRecordValues(self.account, [{
+            'team_name': "HAV Media GmbH", 'team_slug': 'hav-media', 'panel_url': PANEL_URL,
+        }])
+        # nor are the values of another team's token taken over
+        routes[('GET', 'team')] = {'data': {'uuid': 'team-2', 'name': "Other", 'panel_url': PANEL_URL + '-other'}}
+        with self.mock_api(routes):
+            self.account.action_sync_now()
+        self.assertRecordValues(self.account, [{'team_name': "HAV Media GmbH", 'panel_url': PANEL_URL}])
+
+    def test_synchronization_with_an_older_platform_guesses_the_panel_url(self):
+        service = self.service_data(hostnames=['acme.co-fa.hav-media.calmo.cloud'])
+        with self.mock_api({**self.inventory(service), ('GET', 'team'): self.team()}):
+            self.account.action_sync_now()
+        self.assertEqual(self.account.panel_url, 'https://calmo.test/admin/hav-media')
 
     def service_with_hostnames(self, uuid, server, *hostnames, **values):
         return self.env['calmo.service'].create({
@@ -89,7 +145,7 @@ class TestCalmoPanelLinks(CalmoCommon):
         self.account._calmo_fill_panel_url()
         self.assertEqual(self.account.panel_url, 'https://calmo.test/admin/hav-media')
 
-    def test_panel_url_set_by_hand_is_kept(self):
+    def test_guess_keeps_a_panel_url_set_by_hand(self):
         self.server.slug = 'co-fa'
         self.service.hostname_ids = [Command.create({'name': 'acme.co-fa.hav-media.calmo.cloud'})]
         self.account.panel_url = 'https://calmo.cloud/admin/other-team'

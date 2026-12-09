@@ -18,7 +18,7 @@ REGISTER = ('POST', 'oauth/register')
 DEVICE_CODE = ('POST', 'oauth/device/code')
 TOKEN = ('POST', 'oauth/token')
 TEAM = ('GET', 'team')
-SCOPES = 'services:read servers:read services:write services:operate backups:create servers:write'
+SCOPES = 'services:read servers:read services:write services:operate backups:create servers:write webhooks:write'
 
 
 def device_answer(**values):

@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import logging
 import re
 import secrets
@@ -11,10 +12,12 @@ import psycopg2.errors
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import SQL
+from odoo.tools import SQL, format_datetime
 
+from ..lib import webhook_signature
 from ..lib.client import CalmoApiError, CalmoClient, CalmoOAuthClient
 from .calmo_account_oauth import OAUTH_STATES
+from .calmo_account_webhook import WEBHOOK_SOURCES
 
 _logger = logging.getLogger(__name__)
 
@@ -31,6 +34,23 @@ OAUTH_SCOPES = [
     ('services:operate', "start, stop and restart Odoo services"),
     ('backups:create', "back up Odoo services"),
     ('servers:write', "order servers from provisioning templates"),
+    ('webhooks:write', "register the webhooks for instant updates"),
+]
+
+# The scope that lets Odoo register its webhooks, and the token scope that
+# grants every scope (a token created before scopes existed).
+WEBHOOKS_SCOPE = 'webhooks:write'
+ALL_SCOPES = '*'
+# Host names calmo.cloud never sends webhooks to (besides private addresses).
+PRIVATE_HOST_SUFFIXES = ('.localhost', '.local', '.internal')
+# The ports calmo.cloud sends webhooks to.
+WEBHOOK_PORTS = (443, 8443)
+
+INSTANT_UPDATES_STATES = [
+    ('on', "On"),
+    ('partial', "Partly On"),
+    ('manual', "Set Up by Hand"),
+    ('off', "Off"),
 ]
 
 # the fields of the account that show its sign-in
@@ -107,15 +127,32 @@ class CalmoAccount(models.Model):
         default=lambda self: secrets.token_urlsafe(32),
     )
     webhook_url = fields.Char(string="Webhook URL", compute='_compute_webhook_url', groups='base.group_system')
+    webhook_ids = fields.One2many(
+        'calmo.account.webhook', 'account_id', string="Registered Webhooks", groups='base.group_system',
+    )
+    instant_updates = fields.Selection(
+        INSTANT_UPDATES_STATES, compute='_compute_instant_updates',
+        help="On: Odoo registered its webhooks on calmo.cloud, and every change of a server or an Odoo service "
+             "triggers the synchronization at once. Set Up by Hand: webhooks created in the panel are verified "
+             "with the account's webhook secret. Off: the synchronization runs every 15 minutes only.",
+    )
+    instant_updates_note = fields.Text(
+        readonly=True, copy=False,
+        help="Why the instant updates are off, or what failed when the webhooks were last registered or removed.",
+    )
+    instant_updates_checked_at = fields.Datetime(string="Webhooks Checked", readonly=True, copy=False)
+    instant_updates_ping = fields.Text(string="Last Test", compute='_compute_instant_updates')
     verify_tls = fields.Boolean(string="Verify TLS Certificate", default=True)
     team_uuid = fields.Char(string="Team UUID", readonly=True, copy=False)
     team_name = fields.Char(readonly=True, copy=False)
     team_plan = fields.Char(readonly=True, copy=False)
+    team_slug = fields.Char(readonly=True, copy=False, help="The team's handle in the panel's addresses.")
     panel_url = fields.Char(
         string="calmo.cloud Panel URL", tracking=True,
         help="Address of the team in the calmo.cloud admin panel, e.g. https://calmo.cloud/admin/my-team. "
-             "Used for the \"Open on calmo.cloud\" links. When empty, the synchronization fills it in from the "
-             "platform hostnames of the team's services.",
+             "Used for the \"Open on calmo.cloud\" links. Test Connection and every synchronization take it from "
+             "calmo.cloud. A platform that does not return it leaves a value entered by hand; an empty one is then "
+             "filled in from the platform hostnames of the team's services.",
     )
     last_sync_at = fields.Datetime(string="Last Synchronization", readonly=True, copy=False)
     last_sync_error = fields.Text(string="Last Synchronization Error", readonly=True, copy=False)
@@ -149,10 +186,23 @@ class CalmoAccount(models.Model):
     def write(self, vals):
         if not self._calmo_is_administrator():
             self._calmo_check_connection_values(vals)
+        # nothing is sent to calmo.cloud for a user who may not make the change
+        self.check_access('write')
         moved = self.browse()
         if 'api_url' in vals:
             moved = self.filtered(lambda account: account.api_url != vals['api_url'])
+        # The webhooks were registered on the platform at the old address, and
+        # an archived account answers no webhook: they are removed once the
+        # change is made, so that a change that fails removes nothing, with a
+        # client made now, from the old address and credentials.
+        leaving = moved
+        if 'active' in vals and not vals['active']:
+            leaving |= self.filtered('active')
+        removals = [(account, account._calmo_webhook_connection())
+                    for account in leaving.sudo().filtered('webhook_ids')]
         result = super().write(vals)
+        if removals:
+            self.flush_recordset()
         for account in moved.sudo():
             # The sign-in and its client belong to the platform at the old
             # address. Like every change of the sign-in, forgetting it is
@@ -168,7 +218,50 @@ class CalmoAccount(models.Model):
                     ))
                 except CalmoApiError as error:
                     raise UserError(str(error)) from error
+        # best effort, it never fails the change
+        for account, connection in removals:
+            account._calmo_unregister_webhooks(connection)
         return result
+
+    def unlink(self):
+        # nothing is sent to calmo.cloud for a user who may not delete
+        self.check_access('unlink')
+        # The platform would otherwise keep sending to this Odoo. The webhooks
+        # are deleted there once the accounts are, so that a deletion that
+        # fails (e.g. of an account that still has synchronized records)
+        # deletes nothing, with a client made now.
+        removals = [(account.name, account._calmo_webhook_connection(), [
+            (webhook.source, webhook.uuid, webhook.url) for webhook in account.webhook_ids.filtered('uuid')
+        ]) for account in self.sudo().filtered('webhook_ids')]
+        result = super().unlink()
+        for name, (client, problem), webhooks in removals:
+            problems = [problem] if problem else []
+            for source, uuid, url in webhooks if client else ():
+                try:
+                    self.env['calmo.account.webhook']._calmo_delete_on_platform(client, uuid)
+                except CalmoApiError as error:
+                    problems.append(f"{dict(WEBHOOK_SOURCES)[source]} ({url}): {error}")
+            if problems:
+                self._calmo_report_leftover_webhooks(name, problems)
+        return result
+
+    @api.model
+    def _calmo_report_leftover_webhooks(self, name, problems):
+        """Tell the user who deleted the account ``name`` which of its
+        webhooks are left on calmo.cloud: nothing in Odoo records them any
+        more. The notification is sent once the deletion is committed."""
+        message = _(
+            "The account %(name)s is deleted, but its webhooks could not be removed from calmo.cloud, which keeps "
+            "sending to this Odoo. Delete them in the panel under Developer > Webhooks:\n%(problems)s",
+            name=name, problems="\n".join(problems),
+        )
+        _logger.warning("Calmo: %s", message)
+        self.env.user._bus_send('simple_notification', {
+            'type': 'warning',
+            'title': _("Webhooks left on calmo.cloud"),
+            'message': message,
+            'sticky': True,
+        })
 
     def _calmo_check_connection_values(self, vals):
         # only those who may read the credentials decide where they are sent
@@ -214,6 +307,28 @@ class CalmoAccount(models.Model):
                 account.webhook_url = f'{account.get_base_url()}/calmo/webhook/{account.webhook_key}'
             else:
                 account.webhook_url = False
+
+    @api.depends('webhook_ids.uuid', 'webhook_ids.last_ping_at', 'webhook_secret')
+    def _compute_instant_updates(self):
+        sources = dict(WEBHOOK_SOURCES)
+        for account in self:
+            registered = account.sudo().webhook_ids.filtered(lambda webhook: webhook.uuid and webhook.secret)
+            if registered and set(registered.mapped('source')) == set(sources):
+                account.instant_updates = 'on'
+            elif registered:
+                account.instant_updates = 'partial'
+            elif account.sudo().webhook_secret:
+                account.instant_updates = 'manual'
+            else:
+                account.instant_updates = 'off'
+            account.instant_updates_ping = '\n'.join(
+                _("%(records)s: %(result)s (%(date)s)",
+                  records=sources[webhook.source],
+                  result=(_("delivered, %s", webhook.last_ping_result) if webhook.last_ping_delivered
+                          else _("not delivered, %s", webhook.last_ping_result)),
+                  date=format_datetime(self.env, webhook.last_ping_at))
+                for webhook in registered.filtered('last_ping_at')
+            ) or False
 
     @api.constrains('api_url')
     def _check_api_url(self):
@@ -590,9 +705,19 @@ class CalmoAccount(models.Model):
         self.ensure_one()
         return f"{self.panel_url.rstrip('/')}/api-tokens" if self.panel_url else False
 
+    def _calmo_verify_standard_webhook(self, body, headers):
+        """Tell whether a delivery carries valid Standard Webhooks headers
+        signed with the secret of one of the webhooks Odoo registered."""
+        self.ensure_one()
+        return webhook_signature.verify(
+            self.sudo().webhook_ids.mapped('secret'), body,
+            headers.get('webhook-id'), headers.get('webhook-timestamp'), headers.get('webhook-signature'),
+        )
+
     def _calmo_verify_webhook_signature(self, body, signature):
         """Tell whether ``signature`` is the hex HMAC-SHA256 of the raw
-        request ``body`` under the account's webhook secret."""
+        request ``body`` under the account's webhook secret: the legacy
+        ``Signature`` header, for webhooks set up by hand in the panel."""
         self.ensure_one()
         secret = self.sudo().webhook_secret
         if not secret or not signature:
@@ -610,25 +735,56 @@ class CalmoAccount(models.Model):
     # ------------------------------------------------------------------
 
     def action_test_connection(self):
+        """Read the team, and register the webhooks when the token may.
+        A failed registration is recorded and shown, never raised."""
         self._calmo_check_group('calmo_base.group_calmo_manager')
+        problems = []
         for account in self:
             try:
                 body = account._client().get('team')
             except CalmoApiError as error:
                 raise UserError(str(error)) from error
             team = body.get('data') or {}
-            account.write({
-                'team_uuid': team.get('uuid'),
-                'team_name': team.get('name'),
-                'team_plan': team.get('plan'),
-            })
+            account.write({'team_uuid': team.get('uuid')})
+            account._calmo_store_team(team)
+            token = body.get('token') if isinstance(body.get('token'), dict) else {}
             # the scopes in force: those picked when the sign-in was approved
-            scopes = (body.get('token') or {}).get('scopes')
+            scopes = token.get('scopes')
             if account.auth_method == 'oauth' and isinstance(scopes, list):
                 granted = ' '.join(str(scope) for scope in scopes)
                 if granted != account.oauth_connected_scopes:
                     account._calmo_oauth_save({'connected_scopes': granted})
+            problem = account.sudo()._calmo_register_webhooks_after_test(token)
+            if problem:
+                problems.append(problem)
+        if problems:
+            return self._calmo_notification(
+                _("The connection works, but the instant updates are off:\n%s", "\n".join(problems)),
+                notification_type='warning',
+            )
         return self._calmo_notification(_("The connection works."))
+
+    def _calmo_store_team(self, team):
+        """Store the display values of the team that ``GET /api/team``
+        returned: name, plan, slug and panel URL. The panel URL that
+        calmo.cloud builds replaces the one stored; a platform that returns
+        none leaves it (see ``_calmo_fill_panel_url``)."""
+        self.ensure_one()
+        vals = {}
+        for key, field in (('name', 'team_name'), ('plan', 'team_plan'), ('slug', 'team_slug')):
+            if key in team:
+                vals[field] = team[key] if isinstance(team[key], str) and team[key] else False
+        panel_url = team.get('panel_url')
+        if panel_url:
+            url = urlsplit(panel_url) if isinstance(panel_url, str) else None
+            if url and url.scheme == 'https' and url.hostname:
+                vals['panel_url'] = panel_url
+            else:
+                _logger.warning("Calmo: account %s: the platform returned an unusable panel URL %r",
+                                self.name, panel_url)
+        vals = {field: value for field, value in vals.items() if self[field] != value}
+        if vals:
+            self.write(vals)
 
     def action_oauth_connect(self):
         """Start a sign-in with calmo.cloud and show its code."""
@@ -639,11 +795,16 @@ class CalmoAccount(models.Model):
         return wizard._calmo_reopen()
 
     def action_oauth_disconnect(self):
-        """Forget the tokens of the sign-in. calmo.cloud offers no way to
-        revoke them from here: an admin revokes the application under
-        Connected applications on calmo.cloud."""
+        """Remove the registered webhooks from calmo.cloud, then forget the
+        tokens of the sign-in. calmo.cloud offers no way to revoke them from
+        here: an admin revokes the application under Connected applications
+        on calmo.cloud."""
         self._calmo_check_group('base.group_system')
+        problems = []
         for account in self:
+            problem = account.sudo()._calmo_unregister_webhooks()
+            if problem:
+                problems.append(problem)
             account._calmo_oauth_save(dict(OAUTH_SIGNED_OUT, state='disconnected', connected_at=False,
                                            connected_scopes=False))
             account.message_post(body=_("Disconnected from calmo.cloud by %s.", self.env.user.name))
@@ -654,6 +815,8 @@ class CalmoAccount(models.Model):
         pages = [account._calmo_oauth_tokens_page() for account in self if account.panel_url]
         if pages:
             message = f"{message}\n{chr(10).join(pages)}"
+        if problems:
+            message = f"{message}\n{chr(10).join(problems)}"
         return self._calmo_notification(message, notification_type='warning')
 
     def action_sync_now(self):
@@ -674,10 +837,257 @@ class CalmoAccount(models.Model):
         return self._calmo_notification(_("The inventory is synchronized."))
 
     def action_generate_webhook_key(self):
-        """Give the accounts a new webhook URL. The previous one stops working."""
+        """Give the accounts a new webhook URL. The previous one stops
+        working: the registered webhooks are moved to the new one, webhooks
+        set up by hand must be changed in the panel."""
         self._calmo_check_group('base.group_system')
+        problems = []
         for account in self:
             account.webhook_key = secrets.token_urlsafe(32)
+            if account.sudo().webhook_ids.filtered('uuid'):
+                problem = account.sudo()._calmo_register_webhooks()
+                if problem:
+                    problems.append(problem)
+        if problems:
+            return self._calmo_notification(
+                _("The webhook URL is new, but the webhooks on calmo.cloud could not be moved to it:\n%s",
+                  "\n".join(problems)),
+                notification_type='warning',
+            )
+        return False
+
+    def action_register_webhooks(self):
+        """Register the webhooks of the accounts on calmo.cloud."""
+        self._calmo_check_group('base.group_system')
+        problems = []
+        for account in self:
+            problem = account.sudo()._calmo_register_webhooks()
+            if problem:
+                problems.append(problem)
+        if problems:
+            return self._calmo_notification(
+                _("The instant updates are off:\n%s", "\n".join(problems)), notification_type='warning',
+            )
+        return self._calmo_notification(_("The webhooks are registered: changes on calmo.cloud now trigger the "
+                                          "synchronization at once."))
+
+    def action_unregister_webhooks(self):
+        """Delete the webhooks Odoo registered for the accounts on calmo.cloud."""
+        self._calmo_check_group('base.group_system')
+        problems = []
+        for account in self:
+            problem = account.sudo()._calmo_unregister_webhooks()
+            if problem:
+                problems.append(problem)
+        if problems:
+            return self._calmo_notification("\n".join(problems), notification_type='warning')
+        return self._calmo_notification(_("The webhooks are removed from calmo.cloud."))
+
+    def action_ping_webhooks(self):
+        """Have calmo.cloud send a test event to each registered webhook.
+
+        calmo.cloud sends it while this request waits for its answer, so the
+        test needs a second worker of this Odoo free to receive it."""
+        self._calmo_check_group('base.group_system')
+        lines = []
+        delivered = True
+        for account in self.sudo():
+            webhooks = account.webhook_ids.filtered('uuid')
+            if not webhooks:
+                lines.append(_("%s: no webhook is registered.", account.name))
+                delivered = False
+                continue
+            try:
+                client = account._client()
+            except (CalmoApiError, UserError) as error:
+                lines.append(f"{account.name}: {error}")
+                delivered = False
+                continue
+            for webhook in webhooks:
+                delivered = webhook._calmo_ping(client) and delivered
+            lines.append(account.instant_updates_ping or '')
+        return self._calmo_notification(
+            "\n".join(line for line in lines if line), notification_type='success' if delivered else 'warning',
+        )
+
+    # ------------------------------------------------------------------
+    # Webhooks
+    # ------------------------------------------------------------------
+    # Odoo registers one webhook per source with calmo.cloud (``POST
+    # /api/webhooks``, scope webhooks:write) and keeps the secret calmo.cloud
+    # returns once. A delivery only triggers the synchronization early: its
+    # payload is never applied.
+
+    def _calmo_webhook_refusal(self, token=None):
+        """Return why the account cannot register webhooks, or False.
+
+        :param token: the ``token`` block of ``GET /api/team``, which tells
+            the token's scopes and limits; without it, calmo.cloud decides
+        """
+        self.ensure_one()
+        if not self._calmo_is_authenticated():
+            return _("the account is not connected to calmo.cloud.")
+        scopes = (token or {}).get('scopes')
+        if isinstance(scopes, list) and not {WEBHOOKS_SCOPE, ALL_SCOPES} & set(scopes):
+            return _(
+                "the access to calmo.cloud does not include \"Manage webhooks\" (%s). Reconnect and approve it.",
+                WEBHOOKS_SCOPE,
+            )
+        if any((token or {}).get(limit) is not None for limit in ('projects', 'services', 'servers')):
+            return _(
+                "the access to calmo.cloud is limited to some projects, Odoo services or servers, and calmo.cloud "
+                "refuses webhooks to such an access: a webhook hears about the whole team.",
+            )
+        url = urlsplit(self.get_base_url())
+        if not self._calmo_is_public_url(url):
+            return _(
+                "calmo.cloud only sends webhooks to a public https:// address, and this Odoo's address is %s.",
+                self.get_base_url(),
+            )
+        return False
+
+    @api.model
+    def _calmo_is_public_url(self, url):
+        """Tell whether calmo.cloud may send webhooks to ``url`` (a split
+        URL), as far as this Odoo can tell without looking up its host:
+        https, a host that is no local name and no private address, and a
+        port calmo.cloud sends to. calmo.cloud checks it again."""
+        host = (url.hostname or '').lower()
+        try:
+            port = url.port
+        except ValueError:
+            return False
+        if url.scheme != 'https' or not host or ('.' not in host and ':' not in host):
+            return False
+        if host == 'localhost' or host.endswith(PRIVATE_HOST_SUFFIXES):
+            return False
+        if port and port not in WEBHOOK_PORTS and not 1024 <= port <= 65535:
+            return False
+        try:
+            return ipaddress.ip_address(host).is_global
+        except ValueError:
+            return True
+
+    def _calmo_register_webhooks_after_test(self, token):
+        """Register the webhooks after a successful connection test, when
+        the token may: webhooks are optional, so any failure is recorded on
+        the account and returned, never raised.
+
+        :param token: the ``token`` block of ``GET /api/team``
+        :return: the failure to show, or False; a missing scope or an
+            address calmo.cloud does not send to is only recorded
+        """
+        self.ensure_one()
+        scopes = token.get('scopes')
+        if not isinstance(scopes, list):
+            # an older platform: it does not tell the scopes
+            return False
+        refusal = self._calmo_webhook_refusal(token)
+        if refusal:
+            self._calmo_record_webhooks(self._calmo_instant_updates_off(refusal))
+            return False
+        try:
+            return self._calmo_register_webhooks(token)
+        except UserError as error:
+            # the account is being registered by another operation
+            return str(error)
+
+    @api.model
+    def _calmo_instant_updates_off(self, reason):
+        return _("Instant updates are off: %s", reason)
+
+    def _calmo_record_webhooks(self, note):
+        """Record the outcome of a registration or removal of webhooks."""
+        self.ensure_one()
+        self.write({'instant_updates_note': note or False, 'instant_updates_checked_at': fields.Datetime.now()})
+
+    def _calmo_register_webhooks(self, token=None):
+        """Register a webhook per source on calmo.cloud for the account's
+        webhook URL, or check those registered (idempotent).
+
+        The account is locked first, and every run writes it: a concurrent
+        run waits or is refused, and one that started before this one
+        committed fails on the changed row (repeatable read) and is run again
+        by Odoo, then finds the webhooks registered here.
+
+        :return: what failed, as a message, or False
+        :raise UserError: when another operation holds the account
+        """
+        self.ensure_one()
+        self._calmo_lock_for_platform_call()
+        reason = self._calmo_webhook_refusal(token)
+        problems = []
+        if not reason:
+            if not self.webhook_key:
+                self.webhook_key = secrets.token_urlsafe(32)
+            try:
+                client = self._client()
+            except CalmoApiError as error:
+                reason = str(error)
+        if not reason:
+            for source, label in WEBHOOK_SOURCES:
+                try:
+                    with self.env.cr.savepoint():
+                        self.env['calmo.account.webhook']._calmo_register(self, source, client)
+                except CalmoApiError as error:
+                    _logger.warning("Calmo: registering the %s webhook of account %s failed: %s",
+                                    source, self.name, error)
+                    problems.append(f"{label}: {error}")
+            reason = "\n".join(problems)
+        note = self._calmo_instant_updates_off(reason) if reason else False
+        self._calmo_record_webhooks(note)
+        return note
+
+    def _calmo_webhook_connection(self):
+        """Return a client to delete the webhooks Odoo registered with, made
+        from the account's current address and credentials, or why there is
+        none.
+
+        :return: ``(client, problem)``, either of them None; both when no
+            webhook is registered on calmo.cloud
+        """
+        self.ensure_one()
+        account = self.sudo()
+        if not account.webhook_ids.filtered('uuid'):
+            return None, None
+        if not account._calmo_is_authenticated():
+            return None, _("the account is not connected to calmo.cloud.")
+        try:
+            return account._client(), None
+        except (CalmoApiError, UserError) as error:
+            return None, str(error)
+
+    def _calmo_unregister_webhooks(self, connection=None):
+        """Delete the webhooks Odoo registered on calmo.cloud and forget
+        them. Best effort: a webhook that could not be deleted stays
+        registered, and the failure is recorded on the account and returned.
+
+        :param connection: what ``_calmo_webhook_connection`` returned
+            before the address or the credentials changed; made now by default
+        :return: what failed, as a message, or False
+        """
+        self.ensure_one()
+        if not self.webhook_ids:
+            return False
+        client, problem = connection or self._calmo_webhook_connection()
+        # never registered on calmo.cloud, or blanked in a neutralized copy
+        self.webhook_ids.filtered(lambda webhook: not webhook.uuid).unlink()
+        problems = [problem] if problem and self.webhook_ids else []
+        for webhook in self.webhook_ids if client else ():
+            try:
+                with self.env.cr.savepoint():
+                    webhook._calmo_unregister(client)
+            except CalmoApiError as error:
+                problems.append(f"{dict(WEBHOOK_SOURCES)[webhook.source]}: {error}")
+        note = False
+        if problems:
+            note = _(
+                "The webhooks of this Odoo could not be removed from calmo.cloud; delete them in the panel under "
+                "Developer > Webhooks:\n%s", "\n".join(problems),
+            )
+            _logger.warning("Calmo: account %s: %s", self.name, note)
+        self._calmo_record_webhooks(note)
+        return note
 
     # ------------------------------------------------------------------
     # Synchronization
@@ -692,7 +1102,8 @@ class CalmoAccount(models.Model):
         """
         self.ensure_one()
         return (
-            self._sync_projects()
+            self._sync_team()
+            + self._sync_projects()
             + self._sync_servers()
             + self._sync_services()
             + self._sync_provisioning_templates()
@@ -701,6 +1112,18 @@ class CalmoAccount(models.Model):
 
     def _calmo_record_sync(self, problems):
         self.write({'last_sync_at': fields.Datetime.now(), 'last_sync_error': "\n".join(problems) or False})
+
+    def _sync_team(self):
+        """Refresh the team's display values, its panel URL among them.
+        The team's uuid is its identity: values of another team (a token
+        replaced by one of another team) are not taken over."""
+        team = self._client().get('team').get('data') or {}
+        if self.team_uuid and team.get('uuid') and team['uuid'] != self.team_uuid:
+            _logger.warning("Calmo: account %s mirrors team %s, but its token acts for team %s",
+                            self.name, self.team_uuid, team['uuid'])
+            return []
+        self._calmo_store_team(team)
+        return []
 
     def _sync_projects(self):
         return self._calmo_sync_collection('calmo.project', per_page=100)
@@ -719,12 +1142,13 @@ class CalmoAccount(models.Model):
     def _calmo_fill_panel_url(self):
         """Fill in an empty panel URL from the platform hostnames.
 
-        The API does not return the team's slug, which the panel's address
-        holds. The platform domain of a server is ``<server slug>.<team
-        slug>.<zone>`` and a service's platform hostname is ``<service
-        slug>.<platform domain>``, so the slug is the label after the server's
-        slug. The most frequent one wins, which leaves out a custom hostname
-        that happens to contain a server's slug.
+        Only for a platform whose ``GET /api/team`` does not return
+        ``panel_url`` yet (see ``_sync_team``). The platform domain of a
+        server is ``<server slug>.<team slug>.<zone>`` and a service's
+        platform hostname is ``<service slug>.<platform domain>``, so the
+        slug is the label after the server's slug. The most frequent one
+        wins, which leaves out a custom hostname that happens to contain a
+        server's slug.
         """
         self.ensure_one()
         api_url = urlsplit(self.api_url or '')

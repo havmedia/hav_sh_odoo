@@ -41,7 +41,7 @@
                             invisible="auth_method != 'oauth' or oauth_state != 'connected'"/>
                     <button name="action_oauth_disconnect" type="object" string="Disconnect" groups="base.group_system"
                             invisible="auth_method != 'oauth' or oauth_state == 'disconnected'"
-                            confirm="Odoo forgets the tokens and stops calling calmo.cloud. Continue?"/>
+                            confirm="Odoo deletes its webhooks on calmo.cloud, forgets the tokens and stops calling calmo.cloud. Continue?"/>
                 </header>
                 <div class="alert alert-warning mb-0" role="alert" invisible="auth_method != 'oauth' or oauth_state != 'expired'">
                     The sign-in with calmo.cloud has expired or was revoked: nothing is synchronized or sent until an
@@ -72,7 +72,8 @@
                             <field name="verify_tls" groups="base.group_system"/>
                             <field name="verify_tls" groups="!base.group_system" readonly="1"/>
                             <field name="team_uuid"/>
-                            <!-- filled in by the synchronization -->
+                            <field name="team_slug"/>
+                            <!-- taken from calmo.cloud by Test Connection and the synchronization -->
                             <field name="panel_url" widget="url" placeholder="e.g. https://calmo.cloud/admin/my-team"/>
                         </group>
                     </group>
@@ -101,16 +102,51 @@
                             <field name="oauth_requested_scopes"/>
                         </group>
                     </group>
+                    <group name="instant_updates" string="Instant Updates" groups="calmo_base.group_calmo_manager">
+                        <group>
+                            <field name="instant_updates" widget="badge"
+                                   decoration-success="instant_updates == 'on'"
+                                   decoration-info="instant_updates == 'manual'"
+                                   decoration-warning="instant_updates == 'partial'"/>
+                            <field name="instant_updates_note" invisible="not instant_updates_note"/>
+                            <field name="instant_updates_ping" invisible="not instant_updates_ping"/>
+                        </group>
+                        <div class="d-flex flex-wrap gap-2 align-items-start" groups="base.group_system">
+                            <button name="action_register_webhooks" type="object" string="Register Webhooks"
+                                    class="btn-secondary" icon="fa-bolt"/>
+                            <button name="action_ping_webhooks" type="object" string="Send Test Event"
+                                    class="btn-secondary" icon="fa-paper-plane"
+                                    invisible="instant_updates not in ('on', 'partial')"/>
+                            <button name="action_unregister_webhooks" type="object" string="Unregister"
+                                    class="btn-link" icon="fa-trash"
+                                    invisible="instant_updates not in ('on', 'partial')"
+                                    confirm="Odoo deletes its webhooks on calmo.cloud; changes then reach Odoo with the synchronization every 15 minutes. Continue?"/>
+                        </div>
+                    </group>
                     <t groups="base.group_no_one">
-                        <group name="webhook" string="Webhook" groups="base.group_system">
+                        <group name="webhook" string="Webhooks" groups="base.group_system">
+                            <field name="webhook_ids" colspan="2" nolabel="1" readonly="1"
+                                   invisible="not webhook_ids">
+                                <list>
+                                    <field name="source"/>
+                                    <field name="uuid"/>
+                                    <field name="url"/>
+                                    <field name="registered_at"/>
+                                    <field name="last_ping_at" optional="show"/>
+                                    <field name="last_ping_result" optional="show"/>
+                                </list>
+                            </field>
+                            <field name="instant_updates_checked_at" invisible="not instant_updates_checked_at"/>
+                            <!-- the URL Odoo registers, and for webhooks set up by hand in the panel -->
                             <label for="webhook_url"/>
                             <div class="o_row">
                                 <field name="webhook_url" widget="CopyClipboardChar"/>
                                 <button name="action_generate_webhook_key" type="object" string="New Webhook URL"
                                         class="btn-link" icon="fa-refresh"
-                                        confirm="The current webhook URL stops working and must be replaced on the platform. Continue?"/>
+                                        confirm="The current webhook URL stops working. Odoo moves its registered webhooks to the new one; webhooks set up by hand in the panel must be changed there. Continue?"/>
                             </div>
-                            <field name="webhook_secret" password="True"/>
+                            <field name="webhook_secret" password="True"
+                                   help="Only for webhooks set up by hand in the calmo.cloud panel: their secret, checked against the Signature header."/>
                         </group>
                     </t>
                     <group string="Demo Defaults">

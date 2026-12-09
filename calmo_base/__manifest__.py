@@ -27,12 +27,16 @@ Setup
    shown on calmo.cloud; Odoo then renews its access by itself. Then
    "Synchronize Now". Only administrators sign in. In developer mode they
    can choose an API token of the team instead (Authentication: API Token)
-   and change the API URL and the TLS verification. The synchronization
-   fills in the team's panel URL from the platform hostnames.
-2. Optional, for near real-time updates: create a model webhook on calmo.cloud
-   (Developer > Webhooks) for the Server and ServiceOdoo events, with the
-   account's webhook URL and secret (developer mode, administrators). A
-   webhook only triggers a synchronization, its content is never applied.
+   and change the API URL and the TLS verification. Test Connection and the
+   synchronization take the team's panel URL from calmo.cloud.
+2. Instant updates: when the access granted to Odoo includes "Manage
+   webhooks" (webhooks:write) and this Odoo has a public https:// address,
+   Connect and Test Connection register two webhooks on calmo.cloud (servers
+   and Odoo services) and keep their secrets. A delivery, verified with the
+   Standard Webhooks signature, only triggers a synchronization; its content
+   is never applied. Disconnect removes them. Webhooks set up by hand in the
+   panel still work with the account's webhook URL and secret (developer
+   mode, administrators).
 
 Access rights: User (read), Operator (operate and create services),
 Manager (delete services, order servers, configure).
@@ -51,7 +55,7 @@ Server and Odoo version come from the account's demo defaults. Run as
 superuser, the call records a failure on the service and returns False
 instead of raising.
 """,
-    'version': '18.0.1.2.3',
+    'version': '18.0.1.3.0',
     'category': 'Services/Hosting',
     'author': 'HAV Media GmbH',
     'license': 'LGPL-3',
