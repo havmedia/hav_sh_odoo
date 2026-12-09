@@ -6,7 +6,7 @@ from odoo.tests import TransactionCase, new_test_user
 
 from odoo.addons.calmo_base.lib.client import CalmoClient, CalmoOAuthClient
 
-COLLECTIONS = ('projects', 'servers', 'service-odoo', 'provisioning-templates', 'provisionings')
+COLLECTIONS = ('projects', 'servers', 'service-odoo', 'provisioning-templates', 'provisionings', 'webhooks')
 
 
 def page(items, current_page=1, last_page=1):
@@ -25,23 +25,28 @@ class FakeApi:
     exception to raise, or to a callable taking ``params`` and ``json``. The
     form data sent to the OAuth endpoints (``oauth/...``) is passed and
     recorded as ``params``. A list endpoint without a route answers with an
-    empty page; any other unknown call fails the test. ``tokens`` records
-    the access token each API call was sent with.
+    empty page, the team endpoint with an empty team; any other unknown call
+    fails the test. ``tokens`` records the access token each API call was
+    sent with, ``base_urls`` the platform address.
     """
 
     def __init__(self, routes=None):
         self.routes = dict(routes or {})
         self.calls = []
         self.tokens = []
+        self.base_urls = []
 
     def __call__(self, client, method, path, params=None, json=None, data=None):
         if data is not None:
             params = data
         self.calls.append((method, path, params, json))
         self.tokens.append(getattr(client, 'token', None))
+        self.base_urls.append(getattr(client, 'base_url', None))
         if (method, path) not in self.routes:
             if method == 'GET' and path in COLLECTIONS:
                 return page([])
+            if (method, path) == ('GET', 'team'):
+                return {'data': {}}
             raise AssertionError(f"Unexpected API call: {method} {path}")
         response = self.routes[method, path]
         if callable(response):

@@ -5,6 +5,13 @@ UPDATE calmo_account
        webhook_secret = NULL,
        webhook_key = NULL;
 
+-- nor delete, move or rotate the webhooks the production registered on
+-- calmo.cloud, nor accept deliveries signed for them; the copy registers its
+-- own when it is connected
+UPDATE calmo_account_webhook
+   SET uuid = NULL,
+       secret = NULL;
+
 -- nor use or change the production's connected application on calmo.cloud
 UPDATE calmo_account_oauth
    SET client_id = NULL,

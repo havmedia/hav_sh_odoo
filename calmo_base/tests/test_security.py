@@ -7,7 +7,7 @@ from odoo.tools import file_open
 from .common import CalmoCommon
 
 SECRET_FIELDS = (
-    'api_token', 'webhook_secret', 'webhook_key', 'webhook_url', 'oauth_ids', 'oauth_client_id',
+    'api_token', 'webhook_secret', 'webhook_key', 'webhook_url', 'webhook_ids', 'oauth_ids', 'oauth_client_id',
     'oauth_access_token', 'oauth_refresh_token', 'oauth_access_expires_at', 'oauth_refresh_expires_at',
 )
 
