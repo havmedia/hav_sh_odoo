@@ -8,8 +8,8 @@
                 <field name="name"/>
                 <field name="team_name"/>
                 <field name="team_plan" optional="show"/>
-                <field name="api_url" optional="show"/>
-                <field name="auth_method" optional="hide"/>
+                <field name="api_url" optional="show" groups="base.group_no_one"/>
+                <field name="auth_method" optional="hide" groups="base.group_no_one"/>
                 <field name="oauth_state" optional="show" invisible="auth_method != 'oauth'"
                        decoration-success="oauth_state == 'connected'" decoration-danger="oauth_state == 'expired'"
                        widget="badge"/>
@@ -58,34 +58,42 @@
                         <h1><field name="name" placeholder="e.g. HAV Media on calmo.cloud"/></h1>
                     </div>
                     <group>
-                        <group string="Connection">
+                        <group name="team" string="Team">
+                            <field name="team_name"/>
+                            <field name="team_plan"/>
+                            <field name="last_sync_at"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <!-- connection plumbing: developer mode -->
+                        <group name="connection" string="Connection" groups="base.group_no_one">
                             <!-- they decide where the token is sent: administrators only -->
                             <field name="api_url" groups="base.group_system"/>
                             <field name="api_url" groups="!base.group_system" readonly="1"/>
                             <field name="verify_tls" groups="base.group_system"/>
                             <field name="verify_tls" groups="!base.group_system" readonly="1"/>
-                            <field name="company_id" groups="base.group_multi_company"/>
-                        </group>
-                        <group string="Team">
-                            <field name="team_name"/>
-                            <field name="team_plan"/>
                             <field name="team_uuid"/>
+                            <!-- filled in by the synchronization -->
                             <field name="panel_url" widget="url" placeholder="e.g. https://calmo.cloud/admin/my-team"/>
-                            <field name="last_sync_at"/>
                         </group>
                     </group>
-                    <group string="Authentication">
+                    <group name="authentication" string="Authentication">
                         <group>
-                            <!-- decides which credentials are used: administrators only -->
-                            <field name="auth_method" widget="radio" groups="base.group_system"/>
-                            <field name="auth_method" groups="!base.group_system" readonly="1"/>
+                            <!-- The sign-in is the default; choosing the method is advanced: developer mode, and
+                                 administrators only, as it decides which credentials are used. An account that
+                                 uses a token shows it without developer mode, so that nobody is stuck. -->
+                            <t groups="base.group_no_one">
+                                <field name="auth_method" widget="radio" groups="base.group_system"/>
+                                <field name="auth_method" groups="!base.group_system" readonly="1"/>
+                            </t>
+                            <field name="auth_method" groups="!base.group_no_one" readonly="1"
+                                   invisible="auth_method != 'token'"/>
                             <field name="api_token" password="True" groups="base.group_system"
                                    invisible="auth_method != 'token'"/>
                             <field name="oauth_state" invisible="auth_method != 'oauth'"/>
                             <field name="oauth_connected_at" invisible="auth_method != 'oauth' or not oauth_connected_at"/>
                             <field name="oauth_connected_scopes" invisible="auth_method != 'oauth' or not oauth_connected_scopes"/>
                         </group>
-                        <group invisible="auth_method != 'oauth'">
+                        <group name="oauth_technical" invisible="auth_method != 'oauth'" groups="base.group_no_one">
                             <field name="oauth_access_expires_at" groups="base.group_system"
                                    invisible="not oauth_access_expires_at"/>
                             <field name="oauth_refresh_expires_at" groups="base.group_system"
@@ -93,16 +101,18 @@
                             <field name="oauth_requested_scopes"/>
                         </group>
                     </group>
-                    <group string="Webhook" groups="base.group_system">
-                        <label for="webhook_url"/>
-                        <div class="o_row">
-                            <field name="webhook_url" widget="CopyClipboardChar"/>
-                            <button name="action_generate_webhook_key" type="object" string="New Webhook URL"
-                                    class="btn-link" icon="fa-refresh"
-                                    confirm="The current webhook URL stops working and must be replaced on the platform. Continue?"/>
-                        </div>
-                        <field name="webhook_secret" password="True"/>
-                    </group>
+                    <t groups="base.group_no_one">
+                        <group name="webhook" string="Webhook" groups="base.group_system">
+                            <label for="webhook_url"/>
+                            <div class="o_row">
+                                <field name="webhook_url" widget="CopyClipboardChar"/>
+                                <button name="action_generate_webhook_key" type="object" string="New Webhook URL"
+                                        class="btn-link" icon="fa-refresh"
+                                        confirm="The current webhook URL stops working and must be replaced on the platform. Continue?"/>
+                            </div>
+                            <field name="webhook_secret" password="True"/>
+                        </group>
+                    </t>
                     <group string="Demo Defaults">
                         <group>
                             <field name="demo_server_id" options="{'no_create': True}"/>

@@ -1,5 +1,6 @@
 from . import test_auto_order
 from . import test_client
+from . import test_developer_mode
 from . import test_oauth
 from . import test_oauth_transactions
 from . import test_panel_links

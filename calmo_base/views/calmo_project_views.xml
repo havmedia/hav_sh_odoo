@@ -10,7 +10,7 @@
                 <field name="service_count" string="Services"/>
                 <field name="server_ids" widget="many2many_tags" optional="show"/>
                 <field name="account_id" optional="hide"/>
-                <field name="platform_created_at" optional="hide"/>
+                <field name="platform_created_at" optional="hide" groups="base.group_no_one"/>
             </list>
         </field>
     </record>
@@ -43,9 +43,9 @@
                         </group>
                         <group>
                             <field name="account_id" options="{'no_open': True}" readonly="1"/>
-                            <field name="uuid"/>
-                            <field name="platform_created_at"/>
-                            <field name="platform_updated_at"/>
+                            <field name="uuid" groups="base.group_no_one"/>
+                            <field name="platform_created_at" groups="base.group_no_one"/>
+                            <field name="platform_updated_at" groups="base.group_no_one"/>
                         </group>
                     </group>
                 </sheet>

@@ -611,8 +611,9 @@ class TestCalmoOAuth(CalmoCommon):
             self.assertFalse(api.calls)
 
     def test_views(self):
-        def arch(user):
-            views = self.env['calmo.account'].with_user(user).get_views([(False, 'form')])
+        def arch(user, debug=False):
+            with self.developer_mode(debug):
+                views = self.env['calmo.account'].with_user(user).get_views([(False, 'form')])
             return views, etree.fromstring(views['views']['form']['arch'])
         views, form = arch(self.manager)
         self.assertNotIn('oauth_access_token', views['models']['calmo.account']['fields'])
@@ -620,7 +621,12 @@ class TestCalmoOAuth(CalmoCommon):
         self.assertTrue(form.xpath('//field[@name="oauth_state"]'))
         views, form = arch(self.admin)
         self.assertEqual(len(form.xpath('//button[@name="action_oauth_connect"]')), 3)
+        # the expiry dates are technical: developer mode
+        self.assertFalse(form.xpath('//field[@name="oauth_refresh_expires_at"]'))
+        views, form = arch(self.admin, debug=True)
         self.assertTrue(form.xpath('//field[@name="oauth_refresh_expires_at"]'))
+        views, form = arch(self.manager, debug=True)
+        self.assertFalse(form.xpath('//field[@name="oauth_refresh_expires_at"]'))
         wizard_views = self.env['calmo.account.connect.wizard'].with_user(self.admin).get_views([(False, 'form')])
         self.assertIn('user_code_display', wizard_views['models']['calmo.account.connect.wizard']['fields'])
 

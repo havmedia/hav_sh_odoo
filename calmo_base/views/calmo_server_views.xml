@@ -8,14 +8,14 @@
                   decoration-danger="not is_reachable">
                 <field name="name"/>
                 <field name="partner_id"/>
-                <field name="ip"/>
+                <field name="ip" optional="show" groups="base.group_no_one"/>
                 <field name="service_count" string="Services"/>
                 <field name="project_ids" widget="many2many_tags" optional="show"/>
                 <field name="is_reachable" optional="show"/>
                 <field name="is_ready_for_odoo" optional="show"/>
                 <field name="internal" optional="show"/>
-                <field name="system_only" optional="hide"/>
-                <field name="provision_status" optional="hide"/>
+                <field name="system_only" optional="hide" groups="base.group_no_one"/>
+                <field name="provision_status" optional="hide" groups="base.group_no_one"/>
                 <field name="account_id" optional="hide"/>
             </list>
         </field>
@@ -50,23 +50,25 @@
                             <field name="internal"/>
                             <field name="project_ids" widget="many2many_tags"/>
                         </group>
-                        <group string="Server">
+                        <group name="status" string="Status">
+                            <field name="is_reachable"/>
+                            <field name="is_ready_for_odoo"/>
+                            <field name="account_id" options="{'no_open': True}" readonly="1"/>
+                        </group>
+                    </group>
+                    <!-- the details behind the status: developer mode -->
+                    <group name="technical" groups="base.group_no_one">
+                        <group name="server" string="Server">
                             <field name="ip"/>
                             <field name="port"/>
                             <field name="ssh_user"/>
                             <field name="slug"/>
                             <field name="provision_status"/>
                             <field name="system_only"/>
-                        </group>
-                    </group>
-                    <group>
-                        <group string="Status">
-                            <field name="is_reachable"/>
                             <field name="is_compatible"/>
                             <field name="is_docker_installed"/>
-                            <field name="is_ready_for_odoo"/>
                         </group>
-                        <group string="Components">
+                        <group name="components" string="Components">
                             <field name="database_postgres"/>
                             <field name="database_postgres_running"/>
                             <field name="proxy_traefik"/>
@@ -75,9 +77,8 @@
                             <field name="monitoring_telegraf_running"/>
                         </group>
                     </group>
-                    <group string="Platform">
+                    <group name="platform" string="Platform" groups="base.group_no_one">
                         <group>
-                            <field name="account_id" options="{'no_open': True}" readonly="1"/>
                             <field name="uuid"/>
                         </group>
                         <group>

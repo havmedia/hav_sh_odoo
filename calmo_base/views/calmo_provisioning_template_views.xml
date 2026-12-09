@@ -43,7 +43,7 @@
                             <field name="cloud_location"/>
                             <field name="cloud_server_type"/>
                             <field name="account_id" options="{'no_open': True}"/>
-                            <field name="uuid"/>
+                            <field name="uuid" groups="base.group_no_one"/>
                         </group>
                     </group>
                     <field name="description" placeholder="No description" nolabel="1"/>

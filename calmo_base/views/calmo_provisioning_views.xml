@@ -10,7 +10,7 @@
                 <field name="template_id"/>
                 <field name="server_id" optional="show"/>
                 <field name="service_id" optional="show"/>
-                <field name="platform_status" optional="show"/>
+                <field name="platform_status" optional="show" groups="base.group_no_one"/>
                 <field name="state" widget="badge" decoration-success="state == 'completed'"
                        decoration-info="state == 'running'" decoration-danger="state == 'failed'"/>
                 <field name="auto_order" optional="hide"/>
@@ -57,14 +57,14 @@
                             <field name="account_id" invisible="1"/>
                         </group>
                         <group name="result" string="Result" invisible="state in ('draft', 'cancelled')">
-                            <field name="platform_status"/>
+                            <field name="platform_status" groups="base.group_no_one"/>
                             <field name="server_id"/>
                             <field name="service_id"/>
                             <field name="started_at"/>
                             <field name="completed_at"/>
                             <field name="ordered_by"/>
                             <field name="ordered_at"/>
-                            <field name="uuid"/>
+                            <field name="uuid" groups="base.group_no_one"/>
                         </group>
                     </group>
                 </sheet>

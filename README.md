@@ -14,13 +14,14 @@ They replace the earlier `hav_sh_base`, `hav_sh_crm` and `hav_sh_subscription` m
 
 - **The platform is the source of truth.** A scheduled action reads the whole inventory every 15 minutes. Records that disappear from the platform are archived (services are marked deleted).
 - **Webhooks are only a hint.** A valid webhook call triggers the synchronization early; its payload is never applied, so replayed or reordered deliveries cannot change data.
+- **The forms show what running the hosting business needs.** Technical details are in developer mode (`?debug=1`): uuids and raw platform values, the SSH and component details of servers, and the account's connection (API URL, TLS verification, panel URL, authentication method), sign-in expiry dates, requested scopes and webhook.
 - **Nothing costs money without a person's decision.** Server orders are prepared as drafts and ordered by a manager with a confirmation, unless a manager marked the product "Order automatically" (see below): then the confirmation of the subscription is that decision. A server order whose outcome is unknown (timeout) is marked failed and cannot be ordered again from the same record.
 
 ## Setup
 
 1. Install `calmo_base` (and `calmo_crm` / `calmo_subscription` as needed).
-2. **Calmo Cloud → Configuration → Accounts → New**: name and API URL (default `https://calmo.cloud`); save.
-3. **Connect to calmo.cloud** (see [Signing in with calmo.cloud](#signing-in-with-calmocloud)), or choose **Authentication: API Token** and enter a token of the team. Only Settings administrators sign in, see and change the token, the API URL, the authentication, TLS verification, the webhook secret and the webhook URL.
+2. **Calmo Cloud → Configuration → Accounts → New**: name; save. The API URL (default `https://calmo.cloud`) is changed in developer mode.
+3. **Connect to calmo.cloud** (see [Signing in with calmo.cloud](#signing-in-with-calmocloud)), or, in developer mode, choose **Authentication: API Token** and enter a token of the team. Only Settings administrators sign in, see and change the token, the API URL, the authentication, TLS verification, the webhook secret and the webhook URL.
 4. **Synchronize Now** (Connect runs **Test Connection** by itself; with a token, click it first).
 5. Set **Demo Server** and **Demo Odoo Version** on the account; they are used for demo services created without them.
 6. Give users one of the groups below.
@@ -33,7 +34,7 @@ The recommended way, and the default for new accounts (**Authentication: Sign in
 2. **Open calmo.cloud** opens the approval page with the code filled in. An **owner or admin** of the team signs in (with two-factor authentication if they use it), checks that the code matches, picks the **team** (only teams whose plan includes the API, Agency or above, can be picked) and what Odoo may do, and clicks **Approve**.
 3. Back in Odoo, **I Have Approved, Finish** fetches the tokens and runs **Test Connection**. Clicked too early, it says so and the dialog stays open; a denied or expired code is started again with **Start Again**. A **Finish** that Odoo runs a second time (after a concurrent update, or a double click) finds the sign-in the first run stored and completes it, although calmo.cloud gives the tokens for a code only once.
 
-**Pick the account's team.** Once an account mirrors a team (its **Team UUID** is set), a sign-in approved for another team is refused before anything is stored: the synchronization would otherwise treat the whole inventory of the account as gone and archive it. The account keeps its previous sign-in, and the dialog names both teams; revoke the application under Connected applications of the wrong team and start again. To mirror another team, create another account. **Reconnect** on an account whose sign-in needs a reconnection keeps showing **Reconnection Needed** until a new sign-in is approved.
+**Pick the account's team.** Once an account mirrors a team (it shows the team's name; the **Team UUID** is in developer mode), a sign-in approved for another team is refused before anything is stored: the synchronization would otherwise treat the whole inventory of the account as gone and archive it. The account keeps its previous sign-in, and the dialog names both teams; revoke the application under Connected applications of the wrong team and start again. To mirror another team, create another account. **Reconnect** on an account whose sign-in needs a reconnection keeps showing **Reconnection Needed** until a new sign-in is approved.
 
 What to approve: calmo.cloud's approval page starts on exactly the permissions Odoo asks for (below) and lists them; the approver can narrow them, and gets a warning before granting more. Odoo shows what was actually granted as **Granted Scopes**, read from calmo.cloud's token answer, which also reports a later narrowing under **Edit access** at the next renewal. Odoo asks for, and needs, the following; leave out a feature's scope and only that feature fails (with calmo.cloud's 403 message). Limiting the application to projects, Odoo services or servers is optional, but a limit to projects or Odoo services stops Odoo from creating services and ordering servers, and a limit to servers stops it from ordering servers; records outside the limit are treated as gone (archived) by the synchronization. **Test Connection** works with any scope.
 
@@ -45,11 +46,11 @@ What to approve: calmo.cloud's approval page starts on exactly the permissions O
 | Back up | `backups:create` |
 | Order servers | `servers:write` |
 
-The account shows the requested scopes, and after **Test Connection** the **Granted Scopes** as calmo.cloud reports them for the token (`GET /api/team`).
+After **Test Connection** the account shows the **Granted Scopes** as calmo.cloud reports them for the token (`GET /api/team`), and in developer mode the requested scopes.
 
 **Connected applications.** Each approved Odoo is listed under **Connected applications** on the team's **API Tokens** page on calmo.cloud, where an admin changes its access (effective at once, for the tokens in use too) or revokes it on its own. **Reconnect** reuses the same application.
 
-**Lifetimes.** An access token is valid 1 hour; Odoo renews it with the refresh token when it has less than 5 minutes left. Each renewal gives a new refresh token valid **90 days** and revokes the old one, so the 15-minute synchronization keeps the sign-in alive indefinitely; an account left inactive for 90 days has to reconnect. The account shows **Access Token Expires** and **Sign-in Expires** to administrators.
+**Lifetimes.** An access token is valid 1 hour; Odoo renews it with the refresh token when it has less than 5 minutes left. Each renewal gives a new refresh token valid **90 days** and revokes the old one, so the 15-minute synchronization keeps the sign-in alive indefinitely; an account left inactive for 90 days has to reconnect. The account shows **Access Token Expires** and **Sign-in Expires** to administrators in developer mode.
 
 **Renewal is safe under concurrency and rollbacks.** Because calmo.cloud revokes the refresh token it is given, the renewal runs in a short transaction of its own that locks the sign-in, renews, stores the new tokens and commits at once, whatever happens to the transaction that needed the token. A worker that waited for the lock uses the tokens the other one stored. A transaction of the sign-in waits for the lock 60 seconds at most and then fails with "try again", so a script that changes the sign-in and uses it in one transaction cannot block a worker forever; changing the API URL forgets the sign-in through such a transaction too. The tokens live in a record of their own (`calmo.account.oauth`, administrators only) rather than on the account row, so a transaction that started before a renewal can still write its account (last synchronization, team) under PostgreSQL's repeatable read. An API call answered `401` (the token was rotated by another worker or revoked) gets one renewal and is sent once more.
 
@@ -59,13 +60,13 @@ The account shows the requested scopes, and after **Test Connection** the **Gran
 
 ### API token (alternative)
 
-**Authentication: API Token** uses a token created on calmo.cloud's **API Tokens** page, for setups that prefer one, e.g. a personal access token. Accounts that existed before the sign-in was added keep this method on upgrade. The token needs the REST surface, the scopes in the table above, and the team's plan must include API access. Tokens created before December 2026 (legacy, Sanctum) are deprecated by calmo.cloud: they keep working until revoked or expired, but replace them with a new token or, better, sign in.
+**Authentication: API Token** uses a token created on calmo.cloud's **API Tokens** page, for setups that prefer one, e.g. a personal access token. It is chosen in developer mode; an account that uses a token shows its method, and the token to administrators, without it. Accounts that existed before the sign-in was added keep this method on upgrade. The token needs the REST surface, the scopes in the table above, and the team's plan must include API access. Tokens created before December 2026 (legacy, Sanctum) are deprecated by calmo.cloud: they keep working until revoked or expired, but replace them with a new token or, better, sign in.
 
 ### Links to calmo.cloud
 
 Templates, servers, services and projects have an **Open on calmo.cloud** button, and the product form has one next to its provisioning template. It opens the record's list in the calmo.cloud admin panel, searched by the record's name, in a new tab: the panel addresses records by a numeric id that the API does not expose.
 
-The links use the account's **calmo.cloud Panel URL**, `https://calmo.cloud/admin/<team-slug>`. The first synchronization fills it in: the API does not return the team's slug, but every platform hostname contains it (`<service>.<server>.<team-slug>.<zone>`, e.g. `hav-portal.hav-portal.hav-media.hav.sh`), so Odoo takes the slug that follows the server's slug in the hostnames of the team's own services. A value entered by hand is never overwritten (managers may change it; it must start with `https://`). Without it the buttons are hidden.
+The links use the account's **calmo.cloud Panel URL**, `https://calmo.cloud/admin/<team-slug>`. The first synchronization fills it in: the API does not return the team's slug, but every platform hostname contains it (`<service>.<server>.<team-slug>.<zone>`, e.g. `hav-portal.hav-portal.hav-media.hav.sh`), so Odoo takes the slug that follows the server's slug in the hostnames of the team's own services. A value entered by hand is never overwritten (managers may change it in developer mode; it must start with `https://`). Without it the buttons are hidden.
 
 A link has the form `<panel URL>/<resource>?search=<name>`, with the resources `provisioning-templates`, `servers`, `service-odoos` and `projects` (Filament 5 list pages, whose search is bound to the `search` query parameter).
 
@@ -73,7 +74,7 @@ A link has the form `<panel URL>/<resource>?search=<name>`, with the resources `
 
 On calmo.cloud under **Developer → Webhook**, create two webhooks, one for the model **Server** and one for **Odoo service**:
 
-- URL: the account's **Webhook URL** (`<web.base.url>/calmo/webhook/<key>`), shown on the account form.
+- URL: the account's **Webhook URL** (`<web.base.url>/calmo/webhook/<key>`), shown on the account form to administrators in developer mode.
 - Events: created, updated, deleted. Method: POST. Any data option. Verify SSL on.
 - Secret: the same secret on both webhooks, entered as the account's **Webhook Secret**. The signature is checked as hex HMAC-SHA256 of the raw body in the `Signature` header.
 

@@ -16,20 +16,23 @@ Connects Odoo to the hosting platform calmo.cloud through its REST API.
   queued servers" without further confirmation.
 * "Open on calmo.cloud" opens templates, servers, services and projects in
   the platform's admin panel, once the account's panel URL is set.
+* The forms show what running the hosting business needs. Technical details
+  (uuids, raw platform values, SSH and component details, the connection
+  and the webhook) are shown in developer mode.
 
 Setup
 -----
 1. Calmo Cloud > Configuration > Accounts: create an account and click
    "Connect to calmo.cloud". An owner or admin of the team approves the code
-   shown on calmo.cloud; Odoo then renews its access by itself. An API token
-   of the team can be entered instead (Authentication: API Token). Then
-   "Synchronize Now". Only administrators sign in, set the token, the API
-   URL and the TLS verification. Managers may enter the team's panel URL
-   (e.g. https://calmo.cloud/admin/my-team): the API does not tell it.
+   shown on calmo.cloud; Odoo then renews its access by itself. Then
+   "Synchronize Now". Only administrators sign in. In developer mode they
+   can choose an API token of the team instead (Authentication: API Token)
+   and change the API URL and the TLS verification. The synchronization
+   fills in the team's panel URL from the platform hostnames.
 2. Optional, for near real-time updates: create a model webhook on calmo.cloud
    (Developer > Webhooks) for the Server and ServiceOdoo events, with the
-   account's webhook URL and secret. A webhook only triggers a synchronization,
-   its content is never applied.
+   account's webhook URL and secret (developer mode, administrators). A
+   webhook only triggers a synchronization, its content is never applied.
 
 Access rights: User (read), Operator (operate and create services),
 Manager (delete services, order servers, configure).
@@ -48,7 +51,7 @@ Server and Odoo version come from the account's demo defaults. Run as
 superuser, the call records a failure on the service and returns False
 instead of raising.
 """,
-    'version': '18.0.1.2.2',
+    'version': '18.0.1.2.3',
     'category': 'Services/Hosting',
     'author': 'HAV Media GmbH',
     'license': 'LGPL-3',
