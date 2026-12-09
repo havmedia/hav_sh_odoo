@@ -27,7 +27,7 @@ pays for it and shows both kinds of mismatch.
 * Closing a subscription stops or deletes nothing: an activity asks the
   salesperson what happens to each of its servers.
 """,
-    'version': '18.0.1.1.0',
+    'version': '18.0.1.1.1',
     'category': 'Services/Hosting',
     'author': 'HAV Media GmbH',
     'license': 'LGPL-3',
